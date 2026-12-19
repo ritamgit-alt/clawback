@@ -270,7 +270,11 @@ export function addItem(ledger, raw, now = today()) {
   it.deadline = deadline;
   it.deadline_basis = basis;
   it.action = KINDS[it.kind].action;
-  it.id = makeId(it);
+  // The same product on the same order is one item, even when it's named a little differently
+  // ("Barista Pro Espresso Machine" vs "Barista Pro Espresso Machine, Brushed Steel").
+  const twin = (it.kind === 'return' || it.kind === 'price_adjust') && it.order_id
+    && ledger.items.find((x) => x.kind === it.kind && x.status === 'open' && sameProduct(x, it));
+  it.id = twin ? twin.id : makeId(it);
 
   const existing = ledger.items.find((x) => x.id === it.id);
   if (existing) {

@@ -106,6 +106,14 @@ test('two products on one receipt are both money; a return and its price drop co
   assert.equal(cb.totals(l).recoverable, 143);
 });
 
+test('the same product on one order is one item, even under a slightly different name', () => {
+  const l = fresh();
+  const pa = { kind: 'price_adjust', merchant: 'Copperkettle Kitchen', order_id: 'CK-77102', purchase_date: '2026-12-15', amount: 349, current_price: 299 };
+  cb.addItem(l, { ...pa, item: 'Barista Pro Espresso Machine' }, '2026-12-27');
+  assert.equal(cb.addItem(l, { ...pa, item: 'Barista Pro Espresso Machine, Brushed Steel' }, '2026-12-27').created, false);
+  assert.equal(l.items.length, 1);
+});
+
 test('same order added twice updates instead of duplicating', () => {
   const l = fresh();
   const a = cb.addItem(l, { kind: 'return', merchant: 'Mossbank Home', order_id: 'MB-1', item: 'Duvet', amount: 100, purchase_date: '2026-12-01' });
