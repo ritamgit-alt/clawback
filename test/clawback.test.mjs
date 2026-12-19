@@ -227,7 +227,7 @@ test('CLI: schedule creates command jobs owned by the agent, and done cancels th
   fs.writeFileSync(fake, `#!/bin/sh\nt=$(mktemp); printf '%s\\n' "$@" "---" > "$t"; cat "$t" >> "${log}"; rm -f "$t"\necho '{"created":true,"job":{"id":"0000000'$$'-aaaa-bbbb-cccc-dddddddddddd","enabled":true}}'\n`, { mode: 0o755 });
   const env = { ...process.env, CLAWBACK_OPENCLAW_BIN: fake, CLAWBACK_AGENT: 'clawback' };
   const calls = () => fs.readFileSync(log, 'utf8').split('---\n').filter(Boolean).map((c) => c.trim().split('\n'));
-  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2027-01-15' })]);
+  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2099-01-15' })]);
   const r = spawnSync(process.execPath, [CLI, 'schedule', '--all', '--channel', 'telegram', '--to', '12345'], { encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /\(job 0000000/);
@@ -261,7 +261,7 @@ test('CLI: an interrupted schedule keeps the jobs it made, and a rerun fills onl
   const fake = path.join(process.env.CLAWBACK_HOME, 'openclaw-flaky');
   // Fails every T-2 job the first time (FLAKY=1), like a gateway hiccup or a killed run.
   fs.writeFileSync(fake, `#!/bin/sh\nt=$(mktemp); printf '%s\\n' "$@" "---" > "$t"; cat "$t" >> "${log}"; rm -f "$t"\ncase "$*" in *T-2*) [ "$FLAKY" = 1 ] && { echo boom >&2; exit 1; };; esac\necho '{"created":true,"job":{"id":"1111111'$$'-aaaa-bbbb-cccc-dddddddddddd"}}'\n`, { mode: 0o755 });
-  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2027-01-15', item: 'flaky' })]);
+  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2099-01-15', item: 'flaky' })]);
   const id = JSON.parse(run(['list', '--json']).stdout).find((i) => i.item === 'flaky').id;
   const env = { ...process.env, CLAWBACK_OPENCLAW_BIN: fake };
   const first = spawnSync(process.execPath, [CLI, 'schedule', id], { encoding: 'utf8', env: { ...env, FLAKY: '1' } });

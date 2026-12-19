@@ -1,5 +1,7 @@
 # 🦞 Clawback
 
+[![tests](https://github.com/ritamgit-alt/clawback/actions/workflows/test.yml/badge.svg)](https://github.com/ritamgit-alt/clawback/actions/workflows/test.yml)
+
 **An OpenClaw agent that makes sure you never lose money to a missed deadline again.**
 
 After the holidays, money quietly leaks away through return windows that close, free trials that renew,

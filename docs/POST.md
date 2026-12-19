@@ -174,6 +174,84 @@ demo/live-demo.sh             # the whole story with the real agent (fictional d
 Works with any model provider OpenClaw supports. Built and tested end to end on OpenClaw 2026.12.16
 with Google Gemini (Flash-Lite). A stronger tool-calling model makes the conversation smoother.
 
+## Agent Session
+
+One real turn from the demo: OpenClaw 2026.12.16, the `clawback` agent, `gemini-flash-lite-latest` in
+Code Mode. It's trimmed, and `…` marks the cuts. Everything else is as the agent and the CLI produced it.
+
+> **You:** I exported my December emails to ./inbox. Can you sweep them for anything I could still get money back on?
+
+**1. It loads its skill**, then scans the inbox through the CLI (`$CLAWBACK_CLI` comes from `setup.sh`):
+
+```js
+return await skills.read("clawback");
+```
+```js
+const CB = 'node "$CLAWBACK_CLI"';
+const sh = async (command) => {
+  const r = await exec({ command, awaitResults: true });
+  return typeof r === "string" ? r : r.aggregated ?? "";
+};
+const scanResult = await sh(`${CB} scan ./inbox`);
+```
+```
+{ "scanned": 11, "candidates": 9, "ignored_as_noise": 2, "results": [ … ] }
+```
+
+**2. It adds everything in one call.** Where an email states a window, it quotes the store:
+
+```js
+const items = [
+  {
+    "kind": "return",
+    "merchant": "Hollowpine Audio",
+    "item": "Drift ANC Wireless Headphones",
+    "amount": 189,
+    "order_id": "HPA-48213",
+    "purchase_date": "2026-12-12",
+    "deadline": "2027-01-31",
+    "evidence": "Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31.",
+    …
+  },
+  …
+];
+const addRes = await sh([`${CB} add <<'EOF'`, JSON.stringify(items), "EOF"].join("\n"));
+```
+```
+Added cb-9b7780  Return · Hollowpine Audio — Drift ANC Wireless Headphones ($189.00) · 35 days left (by Sun, Jan 31)
+  why: the merchant says: "Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31."
+Added cb-7df763  Cancel · Glimmerstream — Premium ($15.99 renewal) · last day is TODAY
+  why: renews Mon, Dec 28, so cancel by the day before
+Added cb-af9e2c  Return · Copperkettle Kitchen — Barista Pro Espresso Machine, Brushed Steel ($349.00) · 3 days left (by Wed, Dec 30)
+  why: 15-day return window from Tue, Dec 15 (the merchant says: "Return policy: 15 days from purchase, unused, in the original box.")
+Added cb-0aaf07  Submit · Voltbasket — Nestwise Smart Thermostat ($50.00) · 19 days left (by Fri, Jan 15)
+  why: the merchant says: "Submissions must be postmarked by Jan 15, 2027."
+Added cb-ced39f  Claim · Copperkettle Kitchen — Barista Pro Espresso Machine ($50.00 back) · 2 days left (by Tue, Dec 29)
+  why: 14-day price-adjustment window from Tue, Dec 15 (known policy: demo policy (fictional merchant))
+…
+NEEDS INPUT [POLICY_UNKNOWN] Quillfeather Outfitters — Harbor Wool Overcoat, Charcoal, M: I don't know Quillfeather Outfitters's return window. Ask the user or look it up, then run: policy-set "Quillfeather Outfitters" --days N --source <url>
+
+(Command exited with code 3)
+```
+
+**3. It tries to look the policy up.** The search provider returns HTTP 429, and the agent doesn't
+fill in a guess.
+
+**4. It schedules the reminders and builds the digest:**
+
+```js
+await sh(`${CB} schedule --all`);
+return await sh(`${CB} digest`);
+```
+```
+🦞 Clawback · Sun, Dec 27
+$876.98 still recoverable · $0.00 clawed back · $0.00 lost
+…
+```
+
+**5. It replies** with the digest and one question: *"For the Quillfeather Outfitters overcoat
+($240.00), I need their return window."*
+
 <!--
 Disclosure:
 - Model provider used while testing: Google Gemini via OpenClaw's bundled google provider.
