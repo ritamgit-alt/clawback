@@ -1,15 +1,22 @@
 ---
-title: "Clawback: an OpenClaw elf that gets your holiday money back before the deadline does"
+title: "A fake December inbox hid $1,116.98 in money-back deadlines. My OpenClaw agent caught every one."
 published: false
 tags: openclawchallenge, devchallenge, ai, productivity
 cover_image: <upload docs/dashboard.png here>
 ---
 
-<!-- Start from the "Submission Template" button on https://dev.to/challenges/openclaw-2026-12-16 and paste these sections into it. -->
+<!-- Start from the "Submission Template" button on https://dev.to/challenges/openclaw-2026-12-16 and paste these sections into it.
+Other title options:
+  - "Clawback: an OpenClaw agent that remembers every return window, free trial and rebate for you"
+  - "Clawback: an OpenClaw elf that gets your holiday money back before the deadline does"
+Another Round 2 entry is called "ClawBack" (about backups), so keep "money back" or "deadline" in the title. -->
 
 ## What it does
 
-Every January, money quietly leaks out of my life through deadlines I never wrote down:
+<!-- REPLACE THIS OPENING WITH YOUR OWN STORY: a return window, trial or rebate you actually missed, and
+what it cost you. Judges and readers respond to a real moment. Don't keep a story that isn't yours. -->
+
+Every January, money quietly leaks out through deadlines nobody writes down:
 
 - the headphones I meant to return (the holiday return window closed on Jan 31),
 - the "7-day free trial" that became $15.99 a month,
@@ -19,7 +26,7 @@ Every January, money quietly leaks out of my life through deadlines I never wrot
 
 None of these is hard. They're just **deadlines buried in emails**, and nobody tracks them.
 
-**Clawback** is an OpenClaw agent that does. Forward it an order email or a photo of a receipt, or point
+**Clawback** is an OpenClaw agent that does. Send it a photo of a receipt or an order email, or point
 it at a whole exported inbox. It pulls out every money-back deadline, works out the exact date from the
 store's policy, remembers it, and pings you on Telegram 7 days before, 2 days before, and the morning
 of. Each ping comes with the return or cancellation email already written. When you're done it keeps
@@ -61,8 +68,15 @@ What OpenClaw does at each step:
    you the espresso machine comes through as a `possible_price_drop`. The model reads only the excerpts
    and turns them into typed obligations: `return`, `trial`, `price_adjust`, `rebate`,
    `refund_pending`, `warranty`.
-2. **It refuses to guess.** If a store's policy is unknown, the CLI exits with code 3 and the agent
-   asks you (or looks it up and cites the page). Then `policy-set` remembers it for next time.
+   When the sale email lists something you just bought at a lower price ("Barista Pro Espresso Machine
+   now $299.00"), `scan` matches it to the order email and hands the agent a ready `price_adjust` item:
+   $50 back, order CK-77102, inside Copperkettle's 14-day price protection.
+2. **It refuses to guess, and the code enforces it.** If a store's policy is unknown, the CLI exits with
+   code 3 and the agent asks you (or looks it up and cites the page). Then `policy-set` remembers it
+   for next time. A return window the agent passes in itself must come with `evidence`, the
+   merchant's exact words, and the CLI checks those words are really in the scanned email. Every
+   deadline carries its reason: *the merchant says: "Holiday gifts bought Nov 1 – Dec 31 can be
+   returned until January 31."*
 3. **It schedules its own follow-ups with OpenClaw automations, and they cost nothing to run.**
    `schedule --all` creates one-shot jobs at 7 days, 2 days and the morning of each deadline
    (`openclaw automations create --at … --command-argv '[node, clawback.mjs, remind, <id>, --silent]'
@@ -102,15 +116,38 @@ Can you sweep them for anything I could still get money back on?"* It ran on Ope
 >
 > What is Quillfeather Outfitters's return window for the Harbor Wool Overcoat (`QF-5560`, $240.00), or should I look it up?
 
-In that same turn it created 16 reminder automations. Firing a Dec 27 reminder by hand
-(`openclaw automations run <id>`) produces:
+In that same turn it created its reminder automations. Firing the Dec 27 one by hand
+(`openclaw automations run <id>`) produces this, in 53 ms, with no model involved:
 
-> 🔴 Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now? [cb-5b3975]
+> 🔴 Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now? [cb-7df763]
 
-My first version ran each reminder as an agent turn. Testing it, that one message took 34 seconds and
-about 167k tokens on Gemini Flash-Lite while the model worked out its tools. As a command job it takes
-under 100 ms and no tokens, and the model only wakes up when you reply. For a reminder for something you
-already returned, the job finishes with nothing sent.
+The whole demo is one command, `demo/live-demo.sh`: the sweep, the Quillfeather question, a receipt
+photo, the reminders, firing one, "draft it", "done", and the scoreboard, all with the real agent.
+
+## What testing it on a real gateway taught me
+
+Unit tests passed from the start. Running the real agent end to end, over and over, is what found
+the problems that mattered:
+
+1. **Reminders were burning a model turn each.** My first version ran every reminder as an agent turn.
+   One reminder took 34 seconds and about 167k tokens on Gemini Flash-Lite while the model worked out
+   its tools. Now each one is an OpenClaw command automation: about 60 ms, zero tokens. The model only
+   wakes up when you reply.
+2. **The model killed its own scheduling.** `schedule --all` made one `openclaw automations create`
+   call per reminder, about 2 seconds each. After 10 seconds the shell tool reported "still running",
+   and the model killed the process to move on. Half the reminders were never created, and the ledger
+   never recorded the half that were. Now jobs are created six at a time, the ledger is saved after
+   every job (an interrupted run keeps what it made, and a rerun fills only the gaps), and the skill
+   tells the model to wait.
+3. **The model filled in a "typical" 30-day window.** When its web search failed, it passed
+   `return_days: 30` for a store whose policy it didn't know, and the CLI accepted it. That's exactly
+   the guess Clawback exists to prevent, so now the CLI demands the merchant's own words and checks
+   them against the email.
+4. **A placeholder that never got filled in.** OpenClaw doesn't fill in the skill's `{baseDir}` when
+   Code Mode reads a skill, so the model guessed the script's path wrong and searched the disk for 20
+   tool calls. `setup.sh` now passes the exact path in `CLAWBACK_CLI`.
+
+Each fix has a test (25 in all, no dependencies).
 
 ![Clawback dashboard](<upload docs/dashboard.png>)
 
@@ -129,12 +166,13 @@ Repo: https://github.com/ritamgit-alt/clawback (MIT)
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 21 tests, no dependencies
+npm test                      # 25 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
+demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```
 
-Works with any model provider OpenClaw supports. Built and tested on OpenClaw 2026.12.16 with Google
-Gemini.
+Works with any model provider OpenClaw supports. Built and tested end to end on OpenClaw 2026.12.16
+with Google Gemini (Flash-Lite). A stronger tool-calling model makes the conversation smoother.
 
 <!--
 Disclosure:

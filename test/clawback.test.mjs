@@ -35,6 +35,12 @@ test('holiday window extends a return past the normal 30 days', () => {
   assert.match(item.deadline_basis, /holiday/);
 });
 
+test('bought late in the holiday range, the holiday date still wins over 30 days', () => {
+  // Parcelwick: bought Nov 15 – Dec 31, returnable until Jan 15. Dec 22 + 30 days would be Jan 21.
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Parcelwick', purchase_date: '2026-12-22', amount: 119 }, '2026-12-27');
+  assert.equal(item.deadline, '2027-01-15');
+});
+
 test('outside the holiday window the normal window applies', () => {
   const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Hollowpine Audio', amount: 189, purchase_date: '2026-10-10' });
   assert.equal(item.deadline, '2026-11-09');
@@ -67,9 +73,37 @@ test('unknown merchant policy refuses to guess', () => {
   assert.throws(() => cb.addItem(fresh(), { kind: 'return', merchant: 'Nowhere Co', purchase_date: '2026-12-20' }), (e) => e.code === 'POLICY_UNKNOWN');
 });
 
-test('stated deadline wins over policy', () => {
-  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Nowhere Co', deadline: 'Jan 15, 2027' });
+test('stated deadline wins over policy, with the merchant\'s words as evidence', () => {
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Nowhere Co', deadline: 'Jan 15, 2027', evidence: 'Returns accepted until Jan 15, 2027' });
   assert.equal(item.deadline, '2027-01-15');
+  assert.match(item.deadline_basis, /the merchant says: "Returns accepted until Jan 15, 2027"/);
+});
+
+test('a guessed return window is refused: no evidence, or words that are not in the email', () => {
+  // What a model did when it couldn't find the policy: filled in 30 days itself.
+  const guess = { kind: 'return', merchant: 'Quillfeather Outfitters', purchase_date: '2026-12-20', return_days: 30 };
+  assert.throws(() => cb.addItem(fresh(), guess), (e) => e.code === 'EVIDENCE_NEEDED' && e.exitCode === 3);
+  const l = fresh();
+  l.scan_dir = path.join(ROOT, 'demo', 'inbox');
+  const faked = { ...guess, evidence: 'Returns within 30 days', source: '06-quillfeather-order.eml' };
+  assert.throws(() => cb.addItem(l, faked), (e) => e.code === 'EVIDENCE_NOT_FOUND');
+  // A real sentence from the email that doesn't state the window doesn't count either.
+  const offTopic = { ...guess, return_days: 45, evidence: 'For returns and exchanges, see our returns page', source: '06-quillfeather-order.eml' };
+  assert.throws(() => cb.addItem(l, offTopic), (e) => e.code === 'EVIDENCE_NOT_FOUND' && /45 days/.test(e.message));
+  // A real quote from the email passes, whatever its spacing and dashes.
+  const hp = { kind: 'return', merchant: 'Nowhere Co', purchase_date: '2026-12-12', deadline: '2027-01-31', source: '01-hollowpine-order.eml' };
+  const quote = fs.readFileSync(path.join(l.scan_dir, hp.source), 'utf8').match(/^.*Jan(uary)? 31.*$/m)[0].trim();
+  assert.equal(cb.addItem(l, { ...hp, evidence: quote.replace(/\s+/g, '  ') }).item.deadline, '2027-01-31');
+});
+
+test('two products on one receipt are both money; a return and its price drop count once', () => {
+  const l = fresh();
+  const order = { merchant: 'Parcelwick', order_id: 'PW-77310', purchase_date: '2026-12-22' };
+  cb.addItem(l, { ...order, kind: 'return', item: 'Trailrunner Jacket', amount: 119 }, '2026-12-27');
+  cb.addItem(l, { ...order, kind: 'return', item: 'Merino Hiking Socks x2', amount: 24 }, '2026-12-27');
+  assert.equal(cb.totals(l).recoverable, 143);
+  cb.addItem(l, { ...order, kind: 'price_adjust', item: 'Trailrunner Jacket', amount: 119, current_price: 99, price_adjust_days: 14, evidence: 'price protection for 14 days' }, '2026-12-27');
+  assert.equal(cb.totals(l).recoverable, 143);
 });
 
 test('same order added twice updates instead of duplicating', () => {
@@ -132,6 +166,19 @@ test('inbox sweep keeps obligations, drops noise, and spots a price drop', () =>
   assert.deepEqual(by['01-hollowpine-order.eml'].order_ids, ['HPA-48213']);
 });
 
+test('sweep turns a sale email into a ready price-drop item matched to the purchase', () => {
+  const dir = path.join(ROOT, 'demo', 'inbox');
+  const files = fs.readdirSync(dir).map((f) => path.join(dir, f));
+  const hit = cb.sweep(files, fresh()).results.find((r) => r.suggested_item);
+  assert.deepEqual(hit.suggested_item, {
+    kind: 'price_adjust', merchant: 'Copperkettle Kitchen', item: 'Barista Pro Espresso Machine', amount: 349, current_price: 299,
+    order_id: 'CK-77102', purchase_date: '2026-12-15', contact: 'help@copperkettle.example', source: '05-copperkettle-sale.eml',
+  });
+  const { item } = cb.addItem(fresh(), hit.suggested_item, '2026-12-27');
+  assert.equal(item.potential, 50);
+  assert.equal(item.deadline, '2026-12-29');
+});
+
 test('CLI: unknown policy exits 3 but still saves the rest of the batch', () => {
   const r = run(['add'], JSON.stringify([
     { kind: 'return', merchant: 'Nowhere Co', amount: 10, purchase_date: '2026-12-20' },
@@ -168,7 +215,8 @@ test('CLI: schedule creates command jobs owned by the agent, and done cancels th
   const log = path.join(process.env.CLAWBACK_HOME, 'calls.log');
   const fake = path.join(process.env.CLAWBACK_HOME, 'openclaw');
   // Fake openclaw: logs its argv, answers like the real CLI with a JSON job.
-  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$@" >> "${log}"\necho "---" >> "${log}"\necho '{"created":true,"job":{"id":"0000000'$$'-aaaa-bbbb-cccc-dddddddddddd","enabled":true}}'\n`, { mode: 0o755 });
+  // One write per call: schedule runs several at once.
+  fs.writeFileSync(fake, `#!/bin/sh\nt=$(mktemp); printf '%s\\n' "$@" "---" > "$t"; cat "$t" >> "${log}"; rm -f "$t"\necho '{"created":true,"job":{"id":"0000000'$$'-aaaa-bbbb-cccc-dddddddddddd","enabled":true}}'\n`, { mode: 0o755 });
   const env = { ...process.env, CLAWBACK_OPENCLAW_BIN: fake, CLAWBACK_AGENT: 'clawback' };
   const calls = () => fs.readFileSync(log, 'utf8').split('---\n').filter(Boolean).map((c) => c.trim().split('\n'));
   run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2027-01-15' })]);
@@ -198,6 +246,26 @@ test('CLI: schedule creates command jobs owned by the agent, and done cancels th
   const d = spawnSync(process.execPath, [CLI, 'done', id], { encoding: 'utf8', env });
   assert.match(d.stdout, /3 reminders cancelled/);
   assert.deepEqual(calls().slice(3).map((c) => c.slice(0, 2)), Array(3).fill(['automations', 'remove']));
+});
+
+test('CLI: an interrupted schedule keeps the jobs it made, and a rerun fills only the gaps', () => {
+  const log = path.join(process.env.CLAWBACK_HOME, 'calls2.log');
+  const fake = path.join(process.env.CLAWBACK_HOME, 'openclaw-flaky');
+  // Fails every T-2 job the first time (FLAKY=1), like a gateway hiccup or a killed run.
+  fs.writeFileSync(fake, `#!/bin/sh\nt=$(mktemp); printf '%s\\n' "$@" "---" > "$t"; cat "$t" >> "${log}"; rm -f "$t"\ncase "$*" in *T-2*) [ "$FLAKY" = 1 ] && { echo boom >&2; exit 1; };; esac\necho '{"created":true,"job":{"id":"1111111'$$'-aaaa-bbbb-cccc-dddddddddddd"}}'\n`, { mode: 0o755 });
+  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2027-01-15', item: 'flaky' })]);
+  const id = JSON.parse(run(['list', '--json']).stdout).find((i) => i.item === 'flaky').id;
+  const env = { ...process.env, CLAWBACK_OPENCLAW_BIN: fake };
+  const first = spawnSync(process.execPath, [CLI, 'schedule', id], { encoding: 'utf8', env: { ...env, FLAKY: '1' } });
+  assert.equal(first.status, 1);
+  assert.match(first.stdout, /T-2: /);
+  const recorded = () => JSON.parse(run(['list', '--json']).stdout).find((i) => i.id === id).reminders.map((r) => r.name.split(' ').pop()).sort();
+  assert.deepEqual(recorded(), ['T-0', 'T-7']);
+  const second = spawnSync(process.execPath, [CLI, 'schedule', id], { encoding: 'utf8', env });
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /T-2/);
+  assert.doesNotMatch(second.stdout, /T-7|T-0/);
+  assert.deepEqual(recorded(), ['T-0', 'T-2', 'T-7']);
 });
 
 test('dashboard renders and escapes merchant text', () => {

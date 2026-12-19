@@ -31,9 +31,9 @@ zero-dependency CLI does everything that has to be exact.
 |---|---|---|
 | `agent/` | a dedicated agent (`openclaw agents add`) with AGENTS.md, SOUL.md, IDENTITY.md and a skills allowlist | One focused persona you can bind to Telegram, so receipts forwarded from your phone land here |
 | `skills/clawback/SKILL.md` | Skill | Reads receipts (`view_image`) and emails and turns them into structured obligations: `return`, `trial`, `price_adjust`, `rebate`, `refund_pending`, `warranty` |
-| `scripts/clawback.mjs scan` | `exec` | Cheap deterministic pre-filter over an exported inbox: 11 emails → 9 candidates, noise dropped, plus a sale email from a store you just bought from flagged as a **possible price drop** |
+| `scripts/clawback.mjs scan` | `exec` | Cheap deterministic pre-filter over an exported inbox: 11 emails → 9 candidates, noise dropped. A sale email from a store you just bought from is matched line by line against your order, so "now $299.00" on a $349 espresso machine becomes a ready **$50 price-drop claim** |
 | `scripts/clawback.mjs add` | `exec` + state | Computes each deadline from merchant policy (holiday windows included), dedupes by order, and says **why** in plain words |
-| `policy-set` | memory | Unknown store? The agent **refuses to guess**, asks you (or looks it up and cites the page), then remembers the policy |
+| `policy-set` | memory | Unknown store? The agent **refuses to guess**, asks you (or looks it up and cites the page), then remembers the policy. A window the agent states itself needs the merchant's exact words as `evidence`, and the CLI checks them against the email |
 | `schedule` / `setup` | **automations** (`openclaw automations create --command-argv`) | One-shot reminders 7 days, 2 days and the morning of each deadline, plus a daily digest. They're command jobs: the Gateway runs the CLI and announces its output to your chat, with no model turn and no tokens (`--agent-turn` makes them agent turns instead) |
 | `remind --silent` | `NO_REPLY` | A reminder for something you already handled prints OpenClaw's silence token and sends nothing, and closing an item cancels its pending jobs |
 | `draft` | | The return / cancellation / price-adjustment / refund-chase email, ready to send. **You** send it: Clawback never contacts a merchant or cancels anything itself |
@@ -65,10 +65,13 @@ domains (orders, two free trials, a rebate, a late refund, a Boxing Week sale, a
 work email).
 
 ```bash
-cp -R demo/inbox ~/.openclaw/workspace-clawback/inbox
-openclaw config set skills.entries.clawback.env.CLAWBACK_TODAY 2026-12-27   # pin "today" for the demo
-openclaw agent --agent clawback --message "I exported my December emails to ./inbox. Sweep them for anything I could still get money back on."
+demo/live-demo.sh            # the whole story with the real agent, a scene at a time
+demo/live-demo.sh --cleanup  # put everything back
 ```
+
+It sweeps the inbox, answers the one store policy Clawback asks about, sends a receipt photo
+(`demo/receipts/`), lists the reminders it scheduled, fires today's, asks for the draft, closes the
+item and shows the scoreboard. It uses its own ledger and pins "today" to Dec 27, 2026.
 
 No OpenClaw handy? `demo/cli-walkthrough.sh` runs the same engine by hand: scan, add, the
 unknown-policy stop, teaching the policy, digest, reminders (dry run), draft, done, stats, dashboard.
@@ -85,13 +88,15 @@ and `dashboard.html`. Set `CLAWBACK_TODAY=YYYY-MM-DD` to replay a date.
 ## Tests
 
 ```bash
-npm test   # node --test, 21 tests, no dependencies
+npm test   # node --test, 25 tests, no dependencies
 ```
 
 They cover deadline math (holiday windows that wrap New Year, trials, month-end warranties),
 policy lookup by alias and email domain, dedupe, missed vs. overdue, no double counting of a return
-and a price adjustment on the same purchase, the inbox sweep, the exact `openclaw automations`
-arguments, cancelling reminders on close, and HTML escaping.
+and a price adjustment on the same product (while two products on one receipt both count), the inbox
+sweep and its price-drop match, refusing a guessed window or a quote that isn't in the email, the
+exact `openclaw automations` arguments, an interrupted schedule keeping its jobs, cancelling
+reminders on close, and HTML escaping.
 
 ## Design notes
 

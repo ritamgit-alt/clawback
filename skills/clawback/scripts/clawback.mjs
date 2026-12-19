@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -176,10 +176,36 @@ const normKind = (k) => {
 const makeId = (it) =>
   'cb-' + crypto.createHash('sha1').update([it.kind, norm(it.merchant), norm(it.order_id), norm(it.item)].join('|')).digest('hex').slice(0, 6);
 
+// Loose text match for quotes: case, spacing, dashes and curly quotes don't matter.
+const squash = (t) => String(t).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();
+
+// A return or price-adjustment window that isn't from a known policy must come with the merchant's own
+// words. This is what stops a model from filling in "30 days" when it couldn't find the real policy.
+// If the source email is on disk (as the scan found it), the words must actually be in it.
+function checkEvidence(it, field, scanDir) {
+  const ask = `ask the user, or look it up and run: policy-set "${it.merchant}" ${it.kind === 'price_adjust' ? '--price-adjust-days' : '--days'} N --source <url>`;
+  if (!it.evidence)
+    throw new CbError('EVIDENCE_NEEDED', `You gave ${field} for ${it.merchant} without "evidence": the exact words from the email or receipt that state it. If the document doesn't state it, don't guess: drop ${field} and ${ask}.`, 3);
+  // The quote has to state the number it backs: "30" for a 30-day window, the day for a date.
+  const days = it.kind === 'price_adjust' ? it.price_adjust_days : it.return_days;
+  const number = it.deadline ? String(Number(String(parseDate(it.deadline, 'deadline')).slice(8))) : days != null ? String(Number(days)) : undefined;
+  if (number && !new RegExp(`(^|\\D)0?${number}(\\D|$)`).test(String(it.evidence)))
+    throw new CbError('EVIDENCE_NOT_FOUND', `The evidence for ${it.merchant} doesn't state ${it.deadline ? `the date (${pretty(parseDate(it.deadline, 'deadline'))})` : `${number} days`}. Quote the words that do. If the user told you the policy, run policy-set "${it.merchant}" ${it.kind === 'price_adjust' ? '--price-adjust-days' : '--days'} N --source "user" instead.`, 3);
+  const file = [it.source, scanDir && it.source && path.join(scanDir, path.basename(it.source))].find((f) => f && /\.(eml|txt|html?|md)$/i.test(f) && fs.existsSync(f));
+  if (!file) return;
+  const text = squash(fs.readFileSync(file, 'utf8'));
+  const missing = String(it.evidence).split(/\.\.\.|\u2026/).map((q) => squash(q).replace(/^["']|["']$/g, '').trim()).filter(Boolean).find((q) => !text.includes(q));
+  if (missing) throw new CbError('EVIDENCE_NOT_FOUND', `"${missing}" isn't in ${path.basename(file)}. Quote the email exactly, or if it doesn't state ${field}, drop it and ${ask}.`, 3);
+}
+
 // Works out the deadline, and records in plain words how it got there, so the
 // agent can explain it and the user can check it.
-export function computeDeadline(it, now = today()) {
-  if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? 'date stated by the merchant' };
+export function computeDeadline(it, now = today(), { scanDir } = {}) {
+  const stated = it.kind === 'return' ? (it.deadline ? 'a deadline' : it.return_days != null ? 'return_days' : undefined)
+    : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
+  if (stated) checkEvidence(it, stated, scanDir);
+  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"` : undefined;
+  if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant' };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);
   const cite = policy ? ` (${policy.origin === 'taught' ? 'policy you taught me' : 'known policy'}${policy.source ? `: ${policy.source}` : ''})` : '';
@@ -189,9 +215,12 @@ export function computeDeadline(it, now = today()) {
       const days = it.return_days ?? policy?.return_days;
       if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s return window. Ask the user or look it up, then run: policy-set "${it.merchant}" --days N --source <url>`, 3);
       let deadline = addDays(purchase, Number(days));
-      let basis = `${days}-day return window from ${pretty(purchase)}${it.return_days != null ? '' : cite}`;
+      let basis = `${days}-day return window from ${pretty(purchase)}${it.return_days != null ? ` (${says})` : cite}`;
+      // Bought inside the holiday range? Then the holiday date is the deadline, as the policy says,
+      // even when it falls before the normal window would end: a reminder that's early costs
+      // nothing, one that's late costs the refund.
       const hol = it.return_days == null ? holidayDeadline(policy, purchase) : undefined;
-      if (hol && hol > deadline) {
+      if (hol) {
         deadline = hol;
         basis = `holiday return window: bought ${pretty(purchase)}, returnable until ${pretty(hol)}${cite}`;
       }
@@ -206,7 +235,7 @@ export function computeDeadline(it, now = today()) {
     case 'price_adjust': {
       const days = it.price_adjust_days ?? policy?.price_adjust_days;
       if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s price-adjustment window. Ask the user or look it up, then run: policy-set "${it.merchant}" --price-adjust-days N --source <url>`, 3);
-      return { deadline: addDays(purchase, Number(days)), basis: `${days}-day price-adjustment window from ${pretty(purchase)}${it.price_adjust_days != null ? '' : cite}` };
+      return { deadline: addDays(purchase, Number(days)), basis: `${days}-day price-adjustment window from ${pretty(purchase)}${it.price_adjust_days != null ? ` (${says})` : cite}` };
     }
     case 'warranty': {
       const months = it.warranty_months ?? policy?.warranty_months;
@@ -223,7 +252,7 @@ export function computeDeadline(it, now = today()) {
 }
 
 const FIELDS = ['kind', 'merchant', 'item', 'amount', 'potential', 'currency', 'order_id', 'purchase_date', 'start_date', 'renews_on',
-  'trial_days', 'return_days', 'price_adjust_days', 'warranty_months', 'expected_by', 'deadline', 'deadline_basis', 'contact', 'source', 'notes', 'current_price'];
+  'trial_days', 'return_days', 'price_adjust_days', 'warranty_months', 'expected_by', 'deadline', 'deadline_basis', 'evidence', 'contact', 'source', 'notes', 'current_price'];
 
 export function addItem(ledger, raw, now = today()) {
   if (!raw || typeof raw !== 'object') throw new CbError('BAD_INPUT', 'Each item must be a JSON object.');
@@ -237,7 +266,7 @@ export function addItem(ledger, raw, now = today()) {
     it.potential = Math.max(0, Math.round((it.amount - it.current_price) * 100) / 100);
   it.currency = (it.currency ?? ledger.currency ?? 'USD').toUpperCase();
 
-  const { deadline, basis } = computeDeadline(it, now);
+  const { deadline, basis } = computeDeadline(it, now, { scanDir: ledger.scan_dir });
   it.deadline = deadline;
   it.deadline_basis = basis;
   it.action = KINDS[it.kind].action;
@@ -271,21 +300,34 @@ export function refresh(ledger, now = today()) {
 
 // A return and a price adjustment on the same purchase are alternatives (you either send it
 // back or get the difference), so only the bigger one counts towards "recoverable".
-const purchaseKey = (it) => (it.kind === 'return' || it.kind === 'price_adjust' ? `${norm(it.merchant)}|${norm(it.order_id) || norm(it.item)}` : `id|${it.id}`);
+// A return and a price adjustment on the same product are two ways to get the same money back: you
+// do one or the other. Different products on one order are separate money.
+const sameProduct = (a, b) => {
+  if (norm(a.merchant) !== norm(b.merchant) || norm(a.order_id) !== norm(b.order_id)) return false;
+  if (!a.item || !b.item) return true;
+  const [x, y] = [squash(a.item), squash(b.item)];
+  return x.includes(y) || y.includes(x);
+};
+
+// Sum what's at stake, counting a return and its price adjustment once (the larger of the two).
+const atStakeTotal = (items) => {
+  const returns = items.filter((i) => i.kind === 'return');
+  let sum = 0;
+  for (const it of items) {
+    const ret = it.kind === 'price_adjust' && returns.find((r) => sameProduct(r, it));
+    sum += ret ? Math.max(0, atStake(it) - atStake(ret)) : atStake(it);
+  }
+  return sum;
+};
 
 export function totals(ledger) {
   const t = { recoverable: 0, recovered: 0, lost: 0, open: 0, done: 0, missed: 0, skipped: 0 };
-  const open = new Map();
-  const missed = new Map();
-  const keepMax = (m, it) => m.set(purchaseKey(it), Math.max(m.get(purchaseKey(it)) ?? 0, atStake(it)));
   for (const it of ledger.items) {
     t[it.status] = (t[it.status] ?? 0) + 1;
-    if (it.status === 'open') keepMax(open, it);
-    if (it.status === 'missed') keepMax(missed, it);
     if (it.status === 'done') t.recovered += it.recovered ?? 0;
   }
-  for (const v of open.values()) t.recoverable += v;
-  for (const v of missed.values()) t.lost += v;
+  t.recoverable = atStakeTotal(ledger.items.filter((i) => i.status === 'open'));
+  t.lost = atStakeTotal(ledger.items.filter((i) => i.status === 'missed'));
   for (const k of ['recoverable', 'recovered', 'lost']) t[k] = Math.round(t[k] * 100) / 100;
   return t;
 }
@@ -357,8 +399,8 @@ function cmdAdd(args) {
   if (args.json) return print({ added: out.map((o) => ({ ...o.item, created: o.created })), errors });
   for (const o of out) print(`${o.created ? 'Added' : 'Updated'} ${line(o.item, now)}\n  why: ${o.item.deadline_basis}`);
   for (const e of errors) print(`NEEDS INPUT [${e.code}] ${e.merchant ?? ''}${e.item ? ` — ${e.item}` : ''}: ${e.message}`);
-  // Exit 3 whenever a policy is missing, even if other items in the batch were saved.
-  if (errors.some((e) => e.code === 'POLICY_UNKNOWN')) process.exitCode = 3;
+  // Exit 3 whenever the user has to supply something, even if other items in the batch were saved.
+  if (errors.some((e) => /^(POLICY_UNKNOWN|EVIDENCE_)/.test(e.code))) process.exitCode = 3;
   else if (errors.length) process.exitCode = out.length ? 0 : 2;
 }
 
@@ -422,7 +464,7 @@ function cmdDigest(args) {
   print(args.silent && quiet ? SILENT : text);
 }
 
-function cmdClose(args, status) {
+async function cmdClose(args, status) {
   const ledger = loadLedger();
   const now = today();
   const it = getItem(ledger, args._[0]);
@@ -433,15 +475,17 @@ function cmdClose(args, status) {
   if (args.reason) it.close_reason = String(args.reason);
   ledger.events.push({ at: now, id: it.id, type: status, amount: it.recovered });
   // Sent it back? Then its price-adjustment window no longer matters.
+  const retired = [];
   if (status === 'done' && it.kind === 'return')
-    for (const pa of ledger.items.filter((x) => x.kind === 'price_adjust' && x.status === 'open' && purchaseKey(x) === purchaseKey(it))) {
+    for (const pa of ledger.items.filter((x) => x.kind === 'price_adjust' && x.status === 'open' && sameProduct(x, it))) {
       pa.status = 'skipped';
       pa.closed_at = now;
       pa.close_reason = `returned instead (${it.id})`;
       ledger.events.push({ at: now, id: pa.id, type: 'skipped' });
-      cancelReminders(pa);
+      retired.push(pa);
     }
-  const cancelled = cancelReminders(it);
+  saveLedger(ledger); // the close counts even if the gateway is slow or down
+  const [cancelled] = await Promise.all([cancelReminders(it), ...retired.map(cancelReminders)]);
   saveLedger(ledger);
   const t = totals(ledger);
   const tail = cancelled ? ` (${cancelled} reminder${cancelled === 1 ? '' : 's'} cancelled)` : '';
@@ -475,13 +519,22 @@ function cmdRemind(args) {
   print(args.silent && text === 'NOTHING_TO_DO' ? SILENT : text);
 }
 
-function runOpenclaw(argv, dry) {
-  if (dry) return `$ ${openclawBin()} ${argv.map((a) => (/[\s"'*$]/.test(a) ? JSON.stringify(a) : a)).join(' ')}`;
-  try {
-    return execFileSync(openclawBin(), argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  } catch (e) {
-    throw new CbError('OPENCLAW_FAILED', `openclaw ${argv.slice(0, 2).join(' ')} failed: ${(e.stderr || e.message || '').toString().trim()}`, 1);
-  }
+const shellLine = (argv) => `$ ${openclawBin()} ${argv.map((a) => (/[\s"'*$]/.test(a) ? JSON.stringify(a) : a)).join(' ')}`;
+
+function runOpenclaw(argv) {
+  return new Promise((resolve, reject) =>
+    execFile(openclawBin(), argv, { encoding: 'utf8', maxBuffer: 8 << 20 }, (e, stdout, stderr) =>
+      e ? reject(new CbError('OPENCLAW_FAILED', `openclaw ${argv.slice(0, 2).join(' ')} failed: ${(stderr || e.message || '').toString().trim()}`, 1)) : resolve(stdout.trim()),
+    ),
+  );
+}
+
+// Each openclaw CLI call takes a second or two, so run several at once.
+async function inParallel(items, fn, width = 6) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(width, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift());
+  }));
 }
 
 const jobId = (out) => {
@@ -494,18 +547,18 @@ const jobId = (out) => {
 };
 
 // A handled item's pending reminders would only fire to stay silent, so cancel them.
-function cancelReminders(it) {
+async function cancelReminders(it) {
   let n = 0;
-  for (const r of it.reminders ?? []) {
-    if (!r.job || r.cancelled || new Date(r.at) <= new Date()) continue;
+  const pending = (it.reminders ?? []).filter((r) => r.job && !r.cancelled && new Date(r.at) > new Date());
+  await inParallel(pending, async (r) => {
     try {
-      runOpenclaw(['automations', 'remove', r.job]);
+      await runOpenclaw(['automations', 'remove', r.job]);
       r.cancelled = true;
       n++;
     } catch {
       // Best effort: if the job is gone or the gateway is down, the reminder still stays quiet.
     }
-  }
+  });
   return n;
 }
 
@@ -561,44 +614,51 @@ function deliveryArgs(args, cliArgs, prompt) {
   return [...run, ...(agent ? ['--agent', String(agent)] : [])];
 }
 
-function cmdSchedule(args) {
+async function cmdSchedule(args) {
   const ledger = loadLedger();
   const now = today();
   const ids = args.all ? ledger.items.filter((i) => i.status === 'open').map((i) => i.id) : [args._[0]];
   if (!ids[0]) throw new CbError('BAD_INPUT', 'Give an item id, or --all.');
   const time = String(args.time ?? '09:00');
-  let count = 0;
+  const todo = [];
   for (const id of ids) {
     const it = getItem(ledger, id);
     it.reminders ??= [];
     for (const r of reminderPlan(it, now, time)) {
-      if (it.reminders.some((x) => x.name === r.name && x.at === r.at)) continue;
+      if (it.reminders.some((x) => x.name === r.name && x.at === r.at && x.job)) continue;
       const prompt = `Clawback reminder for ${it.id}. Run: node "${SKILL_DIR}/scripts/clawback.mjs" remind ${it.id} — if it prints NOTHING_TO_DO, reply exactly NO_REPLY. Otherwise reply with that text and offer to draft the message.`;
-      const out = runOpenclaw(
-        ['automations', 'create', '--at', r.at, '--name', r.name, '--declaration-key', `${r.name}@${r.at}`, ...deliveryArgs(args, ['remind', it.id], prompt), '--delete-after-run'],
-        args['dry-run'],
-      );
-      const job = args['dry-run'] ? undefined : jobId(out);
-      print(args['dry-run'] ? out : `⏰ ${r.name} → ${pretty(r.day)} ${time}${job ? ` (job ${job.slice(0, 8)})` : ''}`);
-      if (!args['dry-run']) it.reminders.push({ name: r.name, at: r.at, job });
-      count++;
+      // The declaration key makes a retry return the existing job instead of a duplicate.
+      const argv = ['automations', 'create', '--at', r.at, '--name', r.name, '--declaration-key', `${r.name}@${r.at}`, ...deliveryArgs(args, ['remind', it.id], prompt), '--delete-after-run'];
+      todo.push({ it, r, argv });
     }
   }
-  if (!args['dry-run']) saveLedger(ledger);
-  if (!count) print('No new reminders to schedule (already scheduled, or the dates have passed).');
+  if (!todo.length) return print('No new reminders to schedule (already scheduled, or the dates have passed).');
+  if (args['dry-run']) return todo.forEach((t) => print(shellLine(t.argv)));
+  let failed = 0;
+  await inParallel(todo, async ({ it, r, argv }) => {
+    try {
+      const job = jobId(await runOpenclaw(argv));
+      it.reminders = it.reminders.filter((x) => !(x.name === r.name && x.at === r.at));
+      it.reminders.push({ name: r.name, at: r.at, job });
+      saveLedger(ledger); // after every job, so an interrupted run keeps what it made
+      print(`⏰ ${r.name} → ${pretty(r.day)} ${time}${job ? ` (job ${job.slice(0, 8)})` : ''}`);
+    } catch (e) {
+      failed++;
+      print(`⚠️ ${r.name}: ${e.message}`);
+    }
+  });
+  if (failed) throw new CbError('OPENCLAW_FAILED', `${failed} of ${todo.length} reminders could not be scheduled. Run schedule again to retry them.`, 1);
 }
 
-function cmdSetup(args) {
+async function cmdSetup(args) {
   const time = String(args.time ?? '09:00');
   const [h, m] = time.split(':').map(Number);
   const tz = String(args.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const prompt = `Clawback daily digest. Run: node "${SKILL_DIR}/scripts/clawback.mjs" digest — then reply with its output exactly as printed. If it says nothing is open, reply exactly NO_REPLY.`;
-  const out = runOpenclaw(
-    ['automations', 'create', '--cron', `${m} ${h} * * *`, '--tz', tz, '--name', 'clawback daily digest', '--declaration-key', 'clawback-daily-digest', ...deliveryArgs(args, ['digest'], prompt)],
-    args['dry-run'],
-  );
-  const job = args['dry-run'] ? undefined : jobId(out);
-  print(args['dry-run'] ? out : `🦞 Daily digest scheduled at ${time} (${tz})${job ? ` (job ${job.slice(0, 8)})` : ''}.`);
+  const argv = ['automations', 'create', '--cron', `${m} ${h} * * *`, '--tz', tz, '--name', 'clawback daily digest', '--declaration-key', 'clawback-daily-digest', ...deliveryArgs(args, ['digest'], prompt)];
+  if (args['dry-run']) return print(shellLine(argv));
+  const job = jobId(await runOpenclaw(argv));
+  print(`🦞 Daily digest scheduled at ${time} (${tz})${job ? ` (job ${job.slice(0, 8)})` : ''}.`);
 }
 
 export function draftText(it) {
@@ -694,12 +754,41 @@ function cmdScan(args) {
     .map((f) => path.join(dir, f));
   const ledger = loadLedger();
   print(sweep(files, ledger));
+  // Remember where the emails are, so add can check quoted evidence against them.
+  ledger.scan_dir = path.resolve(dir);
+  saveLedger(ledger);
 }
 
 const domainRoot = (from) => {
   const m = String(from ?? '').match(/@([a-z0-9.-]+)/i);
   return m ? norm(m[1].split('.').slice(-2, -1)[0] ?? m[1]) : '';
 };
+
+const MONEY = /[$€£₹]\s?(\d[\d,]*(?:\.\d{2})?)/;
+const senderName = (from) => String(from ?? '').replace(/<.*>/, '').replace(/"/g, '').trim();
+const isoOrUndefined = (v) => { try { return parseDate(v, 'date'); } catch { return undefined; } };
+
+// "Barista Pro Espresso Machine now $299.00 (was $349.00)" in a sale email, plus the same product in
+// a purchase from that store, is a price drop you can claim. Work it out here, exactly, and hand the
+// agent a ready item instead of hoping it connects the two emails.
+function priceDropSuggestion(body, file, purchases) {
+  for (const text of body.split('\n')) {
+    const m = text.match(/^\s*[-•*]?\s*(.+?)\s*[-–:]?\s+(?:now|only|just|sale price:?)\s+[$€£₹]\s?(\d[\d,]*(?:\.\d{2})?)/i);
+    if (!m) continue;
+    const product = m[1].trim();
+    const price = parseMoney(m[2]);
+    for (const p of purchases) {
+      const bought = p.lines.find((l) => squash(l).includes(squash(product)));
+      const paid = bought && parseMoney((bought.match(MONEY) ?? [])[1]);
+      if (paid == null || !(price < paid)) continue;
+      return {
+        kind: 'price_adjust', merchant: p.merchant, item: product, amount: paid, current_price: price,
+        ...(p.order_id ? { order_id: p.order_id } : {}), ...(p.purchase_date ? { purchase_date: p.purchase_date } : {}),
+        ...(p.contact ? { contact: p.contact } : {}), source: path.basename(file),
+      };
+    }
+  }
+}
 
 // Two passes. First, emails that are obviously obligations. Second, a marketing email is
 // normally noise, but a sale from a merchant you just bought from may mean a price drop
@@ -717,6 +806,16 @@ export function sweep(files, ledger) {
     ...hits.filter((h) => h.looks_like.includes('return')).map((h) => domainRoot(h.from)),
     ...ledger.items.filter((i) => i.status === 'open' && i.kind === 'return').map((i) => norm(i.merchant)),
   ].filter(Boolean));
+  // What you bought, per store: from this sweep's order emails and from the ledger.
+  const purchases = (root) => [
+    ...hits.filter((h) => h.looks_like.includes('return') && domainRoot(h.from) === root).map((h) => ({
+      merchant: senderName(h.from), lines: h.excerpt.split('\n'), order_id: h.order_ids[0],
+      purchase_date: isoOrUndefined(h.dates_mentioned[0]) ?? isoOrUndefined(h.date), contact: (h.excerpt.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) ?? String(h.from).match(/<([^>]+)>/) ?? [])[1] ?? (h.excerpt.match(/[\w.+-]+@[\w-]+\.[\w.-]+/) ?? [])[0],
+    })),
+    ...ledger.items.filter((i) => i.kind === 'return' && i.status === 'open' && (norm(i.merchant).includes(root) || root.includes(norm(i.merchant)))).map((i) => ({
+      merchant: i.merchant, lines: [`${i.item ?? ''} $${i.amount}`], order_id: i.order_id, purchase_date: i.purchase_date, contact: i.contact,
+    })),
+  ];
   let noise = 0;
   for (const f of rest) {
     const { headers, body } = parseEmail(fs.readFileSync(f, 'utf8'));
@@ -724,11 +823,14 @@ export function sweep(files, ledger) {
     const amounts = body.match(/[$€£₹]\s?\d[\d,]*(?:\.\d{2})?/g) ?? [];
     const match = root && [...bought].some((b) => b.includes(root) || root.includes(b));
     if (match && amounts.length) {
+      const suggested = priceDropSuggestion(body, f, purchases(root));
       hits.push({
         file: path.basename(f), from: headers.from, subject: headers.subject, date: headers.date,
         looks_like: ['possible_price_drop'], amounts: [...new Set(amounts)].slice(0, 6), order_ids: [], dates_mentioned: [],
         excerpt: body.slice(0, 900), already_tracked: tracked.has(path.basename(f)),
-        hint: 'Marketing email from a merchant you bought from. If it shows a lower price for something you bought inside its price-adjustment window, add a price_adjust item with current_price.',
+        ...(suggested
+          ? { suggested_item: suggested, hint: `Price drop on something you bought: ${suggested.item} was ${money(suggested.amount)}, now ${money(suggested.current_price)}. Add suggested_item as it is; the CLI checks the store's price-adjustment window.` }
+          : { hint: 'Marketing email from a merchant you bought from. If it shows a lower price for something you bought inside its price-adjustment window, add a price_adjust item with current_price.' }),
       });
     } else noise++;
   }
@@ -879,7 +981,7 @@ const COMMANDS = {
   policy: cmdPolicy, 'policy-set': cmdPolicySet, dashboard: cmdDashboard,
 };
 
-export function main(argv) {
+export async function main(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') return print(HELP);
   const fn = COMMANDS[cmd];
@@ -889,7 +991,7 @@ export function main(argv) {
     return;
   }
   try {
-    fn(parseArgs(rest));
+    await fn(parseArgs(rest));
   } catch (e) {
     if (!(e instanceof CbError)) throw e;
     process.stderr.write(`ERROR [${e.code}] ${e.message}\n`);

@@ -24,13 +24,17 @@ Only if `CLAWBACK_CLI` is empty, use `node "{baseDir}/scripts/clawback.mjs"`, wh
 folder this SKILL.md is in. Example: Skill location `/home/me/skills/clawback/SKILL.md` → run
 `node "/home/me/skills/clawback/scripts/clawback.mjs"`.
 
-- Shell `exec` tool: pass the command as-is.
+- Shell `exec` tool: pass the command as-is, with `awaitResults: true`.
+- Never kill a running Clawback command. `schedule` can take up to a minute because it creates one
+  OpenClaw automation per reminder. If a result says "Command still running", wait for it (or end
+  your turn and let its exit wake you). If a run was cut short anyway, run `cb schedule --all` again:
+  it keeps what was made and adds only what's missing.
 - **Code Mode** (`exec` takes JavaScript): call the shell global `exec({ command })`. It usually
   resolves to stdout as a string, sometimes to an object holding it in `aggregated`, so normalize.
   Pass multi-line JSON on stdin with a quoted heredoc joined by `"\n"`:
   ```js
   const CB = 'node "$CLAWBACK_CLI"'; // the shell expands it
-  const sh = async (command) => { const r = await exec({ command }); return typeof r === "string" ? r : r.aggregated ?? ""; };
+  const sh = async (command) => { const r = await exec({ command, awaitResults: true }); return typeof r === "string" ? r : r.aggregated ?? ""; };
   const sweep = JSON.parse(await sh(`${CB} scan ./inbox`));
   const out = await sh([`${CB} add <<'EOF'`, JSON.stringify(items), "EOF"].join("\n"));
   ```
@@ -54,10 +58,16 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
    EOF
    ```
    Pass a `deadline` only if the document states one ("return by Jan 31", "submit by Feb 15"). Otherwise
-   give the dates and let the CLI compute it from the merchant's policy.
+   give the dates and let the CLI compute it from the merchant's policy. For a **return or price drop**,
+   a stated `deadline`, `return_days` or `price_adjust_days` also needs `"evidence"`: the exact words
+   from the email or receipt that state it, e.g. `"evidence": "can be returned until January 31"`.
+   The CLI checks those words against the scanned email and refuses anything it can't find
+   (`EVIDENCE_NEEDED` / `EVIDENCE_NOT_FOUND`, exit code 3). Never pass a window you assumed. When the
+   **user** tells you a store's window, that's a policy: `policy-set` it with `--source "user"`.
    For a trial, pass `renews_on`, or `start_date` plus `trial_days`, and the renewal price as `amount`.
    For a price drop, pass `amount` (paid) and `current_price`.
-4. **Unknown policy (exit code 3, `POLICY_UNKNOWN`).** Don't guess. Ask the user ("What's Quillfeather's
+4. **Unknown policy (exit code 3: `POLICY_UNKNOWN`, `EVIDENCE_NEEDED`, `EVIDENCE_NOT_FOUND`).** Don't guess,
+   and don't fill in a "typical" window: the item stays out until you have the real one. Ask the user ("What's Quillfeather's
    return window, or should I look it up?"). If you look it up on the web, use the merchant's own
    policy page and keep the URL. Then teach it and add again:
    ```
@@ -69,7 +79,8 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
    chat the user last talked to you on. Pin one with `--channel telegram --to <chat id>` if asked.
    Closing an item later cancels its remaining reminders automatically.
 6. **Confirm briefly.** One line per item, with the deadline and the reason the CLI gave ("why:"), and
-   the total now recoverable. No essays.
+   the total now recoverable. No essays. Use 🔴 only for a deadline that is today; the CLI's own
+   lines already say how many days are left.
 
 ### Inbox sweep
 
@@ -78,9 +89,10 @@ When the user points you at an exported mailbox or a folder of emails:
 are dropped), with amounts, order ids and dates pre-extracted **and the email text in `excerpt`**, so
 you don't need to open the files yourself. Decide what's real from the excerpts, skip anything with
 `"already_tracked": true`, then add them all in **one** `add` call with `"source"` set to the file name.
-A `possible_price_drop` hit is a sale email from a merchant you bought from: if it lists a lower price
-for something bought inside that merchant's price-adjustment window, add a `price_adjust` item with
-`current_price`. Handle any `POLICY_UNKNOWN`, then `schedule --all`, then reply with `cb digest` output
+A `possible_price_drop` hit is a sale email from a merchant you bought from. If it has a
+`suggested_item`, the CLI already matched the sale price to your purchase: include that item in your
+`add` exactly as given. Otherwise, if it lists a lower price for something bought inside that
+merchant's price-adjustment window, add a `price_adjust` item with `current_price`. Handle any `POLICY_UNKNOWN`, then `schedule --all`, then reply with `cb digest` output
 plus a one-line question for anything you still need from the user.
 
 ## 2. Remind
