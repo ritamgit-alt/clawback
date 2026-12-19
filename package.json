@@ -1,0 +1,13 @@
+{
+  "name": "clawback",
+  "version": "1.0.0",
+  "description": "An OpenClaw agent that tracks return windows, free trials, price adjustments, rebates and refunds, and nudges you before the money is gone.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/clawback.test.mjs",
+    "demo": "demo/cli-walkthrough.sh"
+  }
+}

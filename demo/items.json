@@ -1,0 +1,12 @@
+[
+  {"kind":"return","merchant":"Hollowpine Audio","item":"Drift ANC headphones","amount":189,"order_id":"HPA-48213","purchase_date":"2026-12-12","contact":"returns@hollowpine-audio.example","source":"01-hollowpine-order.eml"},
+  {"kind":"warranty","merchant":"Hollowpine Audio","item":"Drift ANC headphones","amount":189,"order_id":"HPA-48213","purchase_date":"2026-12-12","warranty_months":24,"source":"01-hollowpine-order.eml"},
+  {"kind":"trial","merchant":"Glimmerstream","item":"Premium","amount":15.99,"start_date":"2026-12-21","renews_on":"2026-12-28","contact":"support@glimmerstream.example","source":"02-glimmerstream-trial.eml"},
+  {"kind":"return","merchant":"Mossbank Home","item":"Cloudweave Duvet","amount":129,"order_id":"MB-20931","purchase_date":"2026-12-01","contact":"care@mossbank.example","source":"03-mossbank-order.eml"},
+  {"kind":"return","merchant":"Copperkettle Kitchen","item":"Barista Pro Espresso Machine","amount":349,"order_id":"CK-77102","purchase_date":"2026-12-15","contact":"help@copperkettle.example","source":"04-copperkettle-order.eml"},
+  {"kind":"price_adjust","merchant":"Copperkettle Kitchen","item":"Barista Pro Espresso Machine","amount":349,"current_price":299,"order_id":"CK-77102","purchase_date":"2026-12-15","contact":"help@copperkettle.example","source":"05-copperkettle-sale.eml"},
+  {"kind":"return","merchant":"Quillfeather Outfitters","item":"Harbor Wool Overcoat","amount":240,"order_id":"QF-5560","purchase_date":"2026-12-20","source":"06-quillfeather-order.eml"},
+  {"kind":"rebate","merchant":"Voltbasket","item":"Nestwise thermostat rebate","amount":50,"order_id":"VB-31877","deadline":"2027-01-15","source":"07-voltbasket-rebate.eml"},
+  {"kind":"refund_pending","merchant":"Parcelwick","item":"Fleece-lined slippers","amount":64,"order_id":"PW-90412","expected_by":"2026-12-26","contact":"returns@parcelwick.example","source":"08-parcelwick-refund.eml"},
+  {"kind":"trial","merchant":"Pacewell","item":"Plus (annual)","amount":79.99,"start_date":"2026-12-25","renews_on":"2027-01-08","source":"09-pacewell-trial.eml"}
+]

@@ -1,0 +1,202 @@
+// node --test test/
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = path.join(ROOT, 'skills/clawback/scripts/clawback.mjs');
+const INBOX = path.join(ROOT, 'demo/inbox');
+
+process.env.CLAWBACK_TODAY = '2026-12-27';
+const cb = await import(CLI);
+
+beforeEach(() => {
+  process.env.CLAWBACK_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-test-'));
+});
+
+const fresh = () => ({ version: 1, currency: 'USD', items: [], events: [] });
+const run = (args, input) =>
+  spawnSync(process.execPath, [CLI, ...args], { input, encoding: 'utf8', env: { ...process.env } });
+
+test('date helpers', () => {
+  assert.equal(cb.addDays('2026-12-30', 3), '2027-01-02');
+  assert.equal(cb.daysBetween('2026-12-27', '2027-01-31'), 35);
+  assert.equal(cb.addMonths('2026-01-31', 1), '2026-02-28');
+  assert.equal(cb.addMonths('2026-12-12', 24), '2028-12-12');
+});
+
+test('holiday window extends a return past the normal 30 days', () => {
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Hollowpine Audio', amount: 189, purchase_date: '2026-12-12' });
+  assert.equal(item.deadline, '2027-01-31');
+  assert.match(item.deadline_basis, /holiday/);
+});
+
+test('outside the holiday window the normal window applies', () => {
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Hollowpine Audio', amount: 189, purchase_date: '2026-10-10' });
+  assert.equal(item.deadline, '2026-11-09');
+});
+
+test('holiday window bought in early January belongs to the previous season', () => {
+  assert.equal(cb.holidayDeadline({ holiday_window: { purchased_from: '11-01', purchased_to: '12-31', return_by: '01-31' } }, '2027-01-05'), undefined);
+  assert.equal(cb.holidayDeadline({ holiday_window: { purchased_from: '12-15', purchased_to: '01-10', return_by: '02-15' } }, '2027-01-05'), '2027-02-15');
+});
+
+test('aliases and email domains find the policy', () => {
+  assert.equal(cb.findPolicy('hollowpine-audio.example')?.name, 'Hollowpine Audio');
+  assert.equal(cb.findPolicy('MOSSBANK')?.name, 'Mossbank Home');
+});
+
+test('trial: cancel the day before renewal', () => {
+  const a = cb.addItem(fresh(), { kind: 'trial', merchant: 'Glimmerstream', amount: 15.99, renews_on: '2026-12-28' }).item;
+  assert.equal(a.deadline, '2026-12-27');
+  const b = cb.addItem(fresh(), { kind: 'free-trial', merchant: 'Pacewell', start_date: '2026-12-25', trial_days: 14 }).item;
+  assert.equal(b.deadline, '2027-01-07');
+});
+
+test('price adjustment computes the money back', () => {
+  const { item } = cb.addItem(fresh(), { kind: 'price_adjust', merchant: 'Copperkettle Kitchen', amount: '$349.00', current_price: '$299.00', purchase_date: '2026-12-15' });
+  assert.equal(item.potential, 50);
+  assert.equal(item.deadline, '2026-12-29');
+});
+
+test('unknown merchant policy refuses to guess', () => {
+  assert.throws(() => cb.addItem(fresh(), { kind: 'return', merchant: 'Nowhere Co', purchase_date: '2026-12-20' }), (e) => e.code === 'POLICY_UNKNOWN');
+});
+
+test('stated deadline wins over policy', () => {
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Nowhere Co', deadline: 'Jan 15, 2027' });
+  assert.equal(item.deadline, '2027-01-15');
+});
+
+test('same order added twice updates instead of duplicating', () => {
+  const l = fresh();
+  const a = cb.addItem(l, { kind: 'return', merchant: 'Mossbank Home', order_id: 'MB-1', item: 'Duvet', amount: 100, purchase_date: '2026-12-01' });
+  const b = cb.addItem(l, { kind: 'return', merchant: 'mossbank home', order_id: 'mb-1', item: 'duvet', amount: 129, purchase_date: '2026-12-01' });
+  assert.equal(a.item.id, b.item.id);
+  assert.equal(b.created, false);
+  assert.equal(l.items.length, 1);
+  assert.equal(l.items[0].amount, 129);
+});
+
+test('passed deadlines become missed; late refunds stay open as overdue', () => {
+  const l = fresh();
+  cb.addItem(l, { kind: 'return', merchant: 'Mossbank Home', amount: 129, purchase_date: '2026-11-01' }, '2026-11-01');
+  cb.addItem(l, { kind: 'refund_pending', merchant: 'Parcelwick', amount: 64, expected_by: '2026-12-26' });
+  const missed = cb.refresh(l, '2026-12-27');
+  assert.equal(missed.length, 1);
+  assert.equal(cb.totals(l).lost, 129);
+  const refund = l.items.find((i) => i.kind === 'refund_pending');
+  assert.equal(refund.status, 'open');
+  assert.equal(cb.bucket(refund, '2026-12-27'), 'overdue');
+  assert.match(cb.remindText(refund, '2026-12-27'), /refund was due/);
+});
+
+test('return and price adjustment on one purchase are not double counted', () => {
+  const l = fresh();
+  const base = { merchant: 'Copperkettle Kitchen', item: 'Barista Pro', order_id: 'CK-1', amount: 349, purchase_date: '2026-12-15' };
+  cb.addItem(l, { ...base, kind: 'return' });
+  cb.addItem(l, { ...base, kind: 'price_adjust', current_price: 299 });
+  cb.addItem(l, { kind: 'trial', merchant: 'Glimmerstream', amount: 15.99, renews_on: '2026-12-28' });
+  assert.equal(cb.totals(l).recoverable, 364.99);
+});
+
+test('warranties are tracked but not counted as recoverable', () => {
+  const l = fresh();
+  const { item } = cb.addItem(l, { kind: 'warranty', merchant: 'Hollowpine Audio', amount: 189, purchase_date: '2026-12-12' });
+  assert.equal(item.deadline, '2028-12-11');
+  assert.equal(cb.totals(l).recoverable, 0);
+});
+
+test('reminder plan skips past dates and handled items stay quiet', () => {
+  const it = { id: 'cb-x', status: 'open', kind: 'return', merchant: 'M', deadline: '2026-12-30', currency: 'USD' };
+  const plan = cb.reminderPlan(it, '2026-12-27', '09:00', new Date(2026, 11, 27, 8, 0));
+  assert.deepEqual(plan.map((p) => p.before), [2, 0]);
+  assert.equal(cb.remindText({ ...it, status: 'done' }), 'NOTHING_TO_DO');
+  assert.match(cb.remindText({ ...it, deadline: '2026-12-27' }, '2026-12-27'), /Last day/);
+});
+
+test('inbox sweep keeps obligations, drops noise, and spots a price drop', () => {
+  const files = fs.readdirSync(INBOX).map((f) => path.join(INBOX, f)).sort();
+  const r = cb.sweep(files, fresh());
+  const by = Object.fromEntries(r.results.map((x) => [x.file, x]));
+  assert.equal(r.scanned, 11);
+  assert.equal(r.ignored_as_noise, 2);
+  assert.ok(!by['10-newsletter.eml'] && !by['11-offsite.eml']);
+  assert.deepEqual(by['02-glimmerstream-trial.eml'].looks_like, ['trial']);
+  assert.ok(by['08-parcelwick-refund.eml'].looks_like.includes('refund_pending'));
+  assert.deepEqual(by['05-copperkettle-sale.eml'].looks_like, ['possible_price_drop']);
+  assert.deepEqual(by['01-hollowpine-order.eml'].order_ids, ['HPA-48213']);
+});
+
+test('CLI: unknown policy exits 3 but still saves the rest of the batch', () => {
+  const r = run(['add'], JSON.stringify([
+    { kind: 'return', merchant: 'Nowhere Co', amount: 10, purchase_date: '2026-12-20' },
+    { kind: 'trial', merchant: 'Glimmerstream', amount: 15.99, renews_on: '2026-12-28' },
+  ]));
+  assert.equal(r.status, 3);
+  assert.match(r.stdout, /NEEDS INPUT \[POLICY_UNKNOWN\]/);
+  const list = JSON.parse(run(['list', '--json']).stdout);
+  assert.equal(list.length, 1);
+});
+
+test('CLI: taught policy is used next time', () => {
+  run(['policy-set', 'Nowhere Co', '--days', '60', '--source', 'https://nowhere.example/returns']);
+  const r = run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Nowhere Co', purchase_date: '2026-12-20', amount: 10 })]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /policy you taught me: https:\/\/nowhere\.example\/returns/);
+});
+
+test('CLI: done closes the loop, returns retire the price adjustment, totals add up', () => {
+  const base = { merchant: 'Copperkettle Kitchen', item: 'Barista Pro', order_id: 'CK-1', amount: 349, purchase_date: '2026-12-15' };
+  run(['add'], JSON.stringify([{ ...base, kind: 'return' }, { ...base, kind: 'price_adjust', current_price: 299 }]));
+  const items = JSON.parse(run(['list', '--json']).stdout);
+  const ret = items.find((i) => i.kind === 'return');
+  assert.match(run(['done', ret.id]).stdout, /\$349\.00 clawed back/);
+  const all = JSON.parse(run(['list', '--status', 'all', '--json']).stdout);
+  assert.equal(all.find((i) => i.kind === 'price_adjust').status, 'skipped');
+  assert.deepEqual(JSON.parse(run(['stats', '--json']).stdout).recovered, 349);
+  assert.equal(run(['remind', ret.id]).stdout.trim(), 'NOTHING_TO_DO');
+});
+
+test('CLI: schedule creates agent-owned automations, and done cancels them', () => {
+  const log = path.join(process.env.CLAWBACK_HOME, 'calls.log');
+  const fake = path.join(process.env.CLAWBACK_HOME, 'openclaw');
+  // Fake openclaw: logs its argv, answers like the real CLI with a JSON job.
+  fs.writeFileSync(fake, `#!/bin/sh\nprintf '%s\\n' "$@" >> "${log}"\necho "---" >> "${log}"\necho '{"created":true,"job":{"id":"0000000'$$'-aaaa-bbbb-cccc-dddddddddddd","enabled":true}}'\n`, { mode: 0o755 });
+  const env = { ...process.env, CLAWBACK_OPENCLAW_BIN: fake, CLAWBACK_AGENT: 'clawback' };
+  const calls = () => fs.readFileSync(log, 'utf8').split('---\n').filter(Boolean).map((c) => c.trim().split('\n'));
+  run(['add', '--data', JSON.stringify({ kind: 'rebate', merchant: 'Voltbasket', amount: 50, deadline: '2027-01-15' })]);
+  const r = spawnSync(process.execPath, [CLI, 'schedule', '--all', '--channel', 'telegram', '--to', '12345'], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /\(job 0000000/);
+  assert.equal(calls().length, 3);
+  for (const c of calls()) {
+    assert.deepEqual(c.slice(0, 3), ['automations', 'create', '--at']);
+    for (const flag of ['--declaration-key', 'isolated', '--announce', 'telegram', '12345', '--delete-after-run']) assert.ok(c.includes(flag), flag);
+    assert.equal(c[c.indexOf('--agent') + 1], 'clawback');
+  }
+  // Running it again doesn't double-book.
+  spawnSync(process.execPath, [CLI, 'schedule', '--all'], { encoding: 'utf8', env });
+  assert.equal(calls().length, 3);
+  // Handling the item cancels its pending reminders.
+  const id = JSON.parse(run(['list', '--json']).stdout)[0].id;
+  const d = spawnSync(process.execPath, [CLI, 'done', id], { encoding: 'utf8', env });
+  assert.match(d.stdout, /3 reminders cancelled/);
+  assert.deepEqual(calls().slice(3).map((c) => c.slice(0, 2)), Array(3).fill(['automations', 'remove']));
+});
+
+test('dashboard renders and escapes merchant text', () => {
+  const l = fresh();
+  cb.addItem(l, { kind: 'trial', merchant: '<script>x</script>', amount: 5, renews_on: '2027-01-02' });
+  const html = cb.dashboardHTML(l, '2026-12-27');
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(!html.includes('<script>x'));
+});
+
+test('help prints', () => {
+  assert.match(execFileSync(process.execPath, [CLI, 'help'], { encoding: 'utf8' }), /never miss a return window/);
+});
