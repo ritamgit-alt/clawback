@@ -160,9 +160,11 @@ test('CLI: done closes the loop, returns retire the price adjustment, totals add
   assert.equal(all.find((i) => i.kind === 'price_adjust').status, 'skipped');
   assert.deepEqual(JSON.parse(run(['stats', '--json']).stdout).recovered, 349);
   assert.equal(run(['remind', ret.id]).stdout.trim(), 'NOTHING_TO_DO');
+  assert.equal(run(['remind', ret.id, '--silent']).stdout.trim(), 'NO_REPLY');
+  assert.equal(run(['digest', '--silent']).stdout.trim(), 'NO_REPLY');
 });
 
-test('CLI: schedule creates agent-owned automations, and done cancels them', () => {
+test('CLI: schedule creates command jobs owned by the agent, and done cancels them', () => {
   const log = path.join(process.env.CLAWBACK_HOME, 'calls.log');
   const fake = path.join(process.env.CLAWBACK_HOME, 'openclaw');
   // Fake openclaw: logs its argv, answers like the real CLI with a JSON job.
@@ -176,9 +178,18 @@ test('CLI: schedule creates agent-owned automations, and done cancels them', () 
   assert.equal(calls().length, 3);
   for (const c of calls()) {
     assert.deepEqual(c.slice(0, 3), ['automations', 'create', '--at']);
-    for (const flag of ['--declaration-key', 'isolated', '--announce', 'telegram', '12345', '--delete-after-run']) assert.ok(c.includes(flag), flag);
+    for (const flag of ['--declaration-key', '--announce', 'telegram', '12345', '--delete-after-run']) assert.ok(c.includes(flag), flag);
     assert.equal(c[c.indexOf('--agent') + 1], 'clawback');
+    // No model turn: the Gateway runs `clawback.mjs remind <id> --silent` against this ledger.
+    assert.ok(!c.includes('--message'));
+    const argv = JSON.parse(c[c.indexOf('--command-argv') + 1]);
+    assert.equal(fs.realpathSync(argv[0]), fs.realpathSync(process.execPath));
+    assert.deepEqual(argv.slice(2), ['remind', JSON.parse(run(['list', '--json']).stdout)[0].id, '--silent']);
+    assert.ok(c.includes(`CLAWBACK_HOME=${process.env.CLAWBACK_HOME}`));
   }
+  // --agent-turn keeps the old isolated agent-turn path.
+  const dry = spawnSync(process.execPath, [CLI, 'setup', '--agent-turn', '--dry-run'], { encoding: 'utf8', env });
+  assert.match(dry.stdout, /--message .*--session isolated --announce/);
   // Running it again doesn't double-book.
   spawnSync(process.execPath, [CLI, 'schedule', '--all'], { encoding: 'utf8', env });
   assert.equal(calls().length, 3);

@@ -20,7 +20,7 @@ testing, so set `agents.entries.clawback.model` to whatever you have quota for.
 | 0:20 | The agent's reply: digest + the Quillfeather question | "$876 recoverable. A trial renews tomorrow, a refund is overdue, and it spotted a $50 price drop from a sale email. It *didn't* guess Quillfeather's return policy. It asked." |
 | 0:45 | Reply: *"Quillfeather gives 45 days."* → item added, $1,116.98 | "It remembers that policy from now on." |
 | 1:00 | `openclaw automations list` showing the clawback jobs | "It scheduled its own reminders as OpenClaw automations: 7 days, 2 days, and the morning of." |
-| 1:10 | `openclaw automations run <glimmerstream T-0 job>`, then the message arriving | "This is what the morning of a deadline looks like." |
+| 1:10 | `openclaw automations run <glimmerstream T-0 job>`, then the message arriving | "This is what the morning of a deadline looks like. No model runs for this: OpenClaw runs the script and posts the result." |
 | 1:20 | Reply *"yes, draft it"* → cancellation email | "It drafts, I send. It never touches my accounts." |
 | 1:35 | *"Done, cancelled it"* → "✅ $15.99 clawed back… (reminders cancelled)" | "Closing an item cancels its pending reminders." |
 | 1:45 | The dashboard HTML | "And it keeps score." |

@@ -34,8 +34,8 @@ zero-dependency CLI does everything that has to be exact.
 | `scripts/clawback.mjs scan` | `exec` | Cheap deterministic pre-filter over an exported inbox: 11 emails → 9 candidates, noise dropped, plus a sale email from a store you just bought from flagged as a **possible price drop** |
 | `scripts/clawback.mjs add` | `exec` + state | Computes each deadline from merchant policy (holiday windows included), dedupes by order, and says **why** in plain words |
 | `policy-set` | memory | Unknown store? The agent **refuses to guess**, asks you (or looks it up and cites the page), then remembers the policy |
-| `schedule` / `setup` | **automations** (`openclaw automations create`) | One-shot reminders 7 days, 2 days and the morning of each deadline, plus a daily digest, run as isolated turns of the Clawback agent and announced to your last-used chat |
-| `remind` | `NO_REPLY` | A reminder for something you already handled stays silent, and closing an item cancels its pending jobs |
+| `schedule` / `setup` | **automations** (`openclaw automations create --command-argv`) | One-shot reminders 7 days, 2 days and the morning of each deadline, plus a daily digest. They're command jobs: the Gateway runs the CLI and announces its output to your chat, with no model turn and no tokens (`--agent-turn` makes them agent turns instead) |
+| `remind --silent` | `NO_REPLY` | A reminder for something you already handled prints OpenClaw's silence token and sends nothing, and closing an item cancels its pending jobs |
 | `draft` | | The return / cancellation / price-adjustment / refund-chase email, ready to send. **You** send it: Clawback never contacts a merchant or cancels anything itself |
 | `done` / `stats` / `dashboard` | | "Clawed back" vs "still recoverable" vs "lost" scoreboard, plus an HTML dashboard it can send you |
 

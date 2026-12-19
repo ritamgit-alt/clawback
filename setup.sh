@@ -36,8 +36,12 @@ rm -f "$WS/BOOTSTRAP.md" # Clawback needs no first-run interview
 echo "🦞 Installing the skill"
 "$OC" skills install "$REPO/skills/clawback" --as clawback --agent clawback --force
 "$OC" config set agents.entries.clawback.skills '["clawback"]'
-# Reminder jobs the skill schedules run as this agent, in its workspace.
+# Reminder jobs the skill schedules belong to this agent.
 "$OC" config set skills.entries.clawback.env.CLAWBACK_AGENT clawback
+# The script's absolute path, so the model never has to work it out.
+CLI="$WS/skills/clawback/scripts/clawback.mjs"
+[ -f "$CLI" ] || CLI="$REPO/skills/clawback/scripts/clawback.mjs"
+"$OC" config set skills.entries.clawback.env.CLAWBACK_CLI "$CLI"
 
 echo
 echo "Done. Try it:"

@@ -36,10 +36,10 @@ Clawback is two things you install into OpenClaw: a **skill** and a **dedicated 
                    clawback.mjs  (exec)  ──  zero-dependency CLI: everything that must be exact
                    scan · add · policy-set · digest · remind · draft · done · stats · dashboard
                         │                          │
-                ledger.json + policies       openclaw automations create --at … --agent clawback
+                ledger.json + policies       openclaw automations create --at … --command-argv …
                                                    │   (T-7, T-2, T-0 + daily digest cron)
                                                    ▼
-                                  isolated Clawback turn → "🔴 Last day to cancel…" → your last chat
+                        Gateway runs `clawback.mjs remind <id>`, no model → "🔴 Last day to cancel…" → your last chat
 ```
 
 **The split is the whole design.** The model is good at reading a messy receipt and terrible at date
@@ -63,11 +63,15 @@ What OpenClaw does at each step:
    `refund_pending`, `warranty`.
 2. **It refuses to guess.** If a store's policy is unknown, the CLI exits with code 3 and the agent
    asks you (or looks it up and cites the page). Then `policy-set` remembers it for next time.
-3. **It schedules its own follow-ups with OpenClaw automations.** `schedule --all` creates one-shot
-   jobs (`openclaw automations create --at … --agent clawback --declaration-key …
-   --delete-after-run`) as isolated Clawback turns announced to your last-used chat. A daily
-   digest runs on a cron schedule. A reminder for something you already handled replies `NO_REPLY` and stays silent,
-   and closing an item cancels its pending jobs, so you don't pay for a model turn that has nothing to say.
+3. **It schedules its own follow-ups with OpenClaw automations, and they cost nothing to run.**
+   `schedule --all` creates one-shot jobs at 7 days, 2 days and the morning of each deadline
+   (`openclaw automations create --at … --command-argv '[node, clawback.mjs, remind, <id>, --silent]'
+   --announce --agent clawback --delete-after-run`). These are OpenClaw *command* automations: the
+   Gateway runs the CLI itself and announces its output to your last-used chat, with no model turn.
+   OpenClaw writes the reminder into that chat's transcript, so when you answer "draft it" the agent
+   has the context. A reminder for something you already handled prints `NO_REPLY`, which OpenClaw
+   suppresses, and closing an item cancels its pending jobs anyway. The daily digest works the same
+   way on a cron schedule.
 4. **It drafts, you send.** `draft` writes the return / cancellation / price-adjustment / "where's my
    refund" email. Clawback never emails a store, cancels a subscription or logs into an account itself.
 5. **It closes the loop.** "Returned it" → `done` → "✅ $349.00 clawed back. Total recovered: …".
@@ -98,10 +102,15 @@ Can you sweep them for anything I could still get money back on?"* It ran on Ope
 >
 > What is Quillfeather Outfitters's return window for the Harbor Wool Overcoat (`QF-5560`, $240.00), or should I look it up?
 
-In that same turn it created 16 reminder automations. When I fired the Dec 27 one by hand
-(`openclaw automations run <id>`), an isolated Clawback turn produced:
+In that same turn it created 16 reminder automations. Firing a Dec 27 reminder by hand
+(`openclaw automations run <id>`) produces:
 
-> 🔴 Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now? [cb-7df763]
+> 🔴 Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now? [cb-5b3975]
+
+My first version ran each reminder as an agent turn. Testing it, that one message took 34 seconds and
+about 167k tokens on Gemini Flash-Lite while the model worked out its tools. As a command job it takes
+under 100 ms and no tokens, and the model only wakes up when you reply. For a reminder for something you
+already returned, the job finishes with nothing sent.
 
 ![Clawback dashboard](<upload docs/dashboard.png>)
 

@@ -15,17 +15,21 @@ the user at the right moment with the message already written.
 Everything exact (dates, policy rules, the ledger, money totals, scheduling) goes through the CLI.
 Never do deadline math in your head, and never invent a merchant's policy.
 
-Every command is a shell command: `node "{baseDir}/scripts/clawback.mjs" <command> …` (keep the
-quotes; the path may contain spaces). `{baseDir}` is the folder this SKILL.md is in: if it wasn't filled
-in for you, take the "Skill location" path, drop `/SKILL.md`, and add `/scripts/clawback.mjs`. Below it is shortened to `cb <command>`. Each call is a fresh
-shell, so write the full path every time. `cb help` lists everything.
+Every command is a shell command: `node "$CLAWBACK_CLI" <command> …`. The `CLAWBACK_CLI` env var
+holds the script's full path (setup.sh sets it), so you never need to build a path or search for the
+file. Keep the double quotes: the path may contain spaces. Below this is shortened to `cb <command>`;
+`cb help` lists everything.
+
+Only if `CLAWBACK_CLI` is empty, use `node "{baseDir}/scripts/clawback.mjs"`, where `{baseDir}` is the
+folder this SKILL.md is in. Example: Skill location `/home/me/skills/clawback/SKILL.md` → run
+`node "/home/me/skills/clawback/scripts/clawback.mjs"`.
 
 - Shell `exec` tool: pass the command as-is.
 - **Code Mode** (`exec` takes JavaScript): call the shell global `exec({ command })`. It usually
   resolves to stdout as a string, sometimes to an object holding it in `aggregated`, so normalize.
   Pass multi-line JSON on stdin with a quoted heredoc joined by `"\n"`:
   ```js
-  const CB = 'node "{baseDir}/scripts/clawback.mjs"';
+  const CB = 'node "$CLAWBACK_CLI"'; // the shell expands it
   const sh = async (command) => { const r = await exec({ command }); return typeof r === "string" ? r : r.aggregated ?? ""; };
   const sweep = JSON.parse(await sh(`${CB} scan ./inbox`));
   const out = await sh([`${CB} add <<'EOF'`, JSON.stringify(items), "EOF"].join("\n"));
@@ -82,9 +86,12 @@ plus a one-line question for anything you still need from the user.
 ## 2. Remind
 
 - **Daily digest.** On first use, offer to set it up: `cb setup --time 09:00 --tz <their tz>` (plus
-  `--channel/--to` if they use one). When the digest job fires, run `cb digest` and send its output as-is.
-- **Deadline reminders.** When a Clawback reminder fires, run `cb remind <id>`. If it prints
-  `NOTHING_TO_DO`, stay silent: the user already handled it. Otherwise send the text and offer the draft.
+  `--channel/--to` if they use one).
+- **Deadline reminders** and the digest run by themselves: OpenClaw runs the CLI on schedule and posts
+  its output to the chat, with no turn for you. When the user answers one ("draft it", "done", "keep
+  it"), the reminder and its `[cb-…]` id are in the conversation above: act on that id.
+- If a scheduled turn ever asks you to run `cb remind <id>` or `cb digest` yourself, do it. If it prints
+  `NOTHING_TO_DO`, reply exactly `NO_REPLY`. Otherwise send its text as-is.
 - **"What's due?"**: run `cb digest` (or `cb due --within 7`).
 
 ## 3. Help them act

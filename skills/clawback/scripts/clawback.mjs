@@ -414,9 +414,12 @@ export function digest(ledger, now = today(), { within = 14 } = {}) {
 
 function cmdDigest(args) {
   const ledger = loadLedger();
+  const before = ledger.items.filter((i) => i.status === 'open').length;
   const text = digest(ledger, today(), { within: Number(args.within ?? 30) });
   saveLedger(ledger);
-  print(text);
+  // --silent (used by scheduled jobs): nothing open and nothing newly missed → OpenClaw's silence token.
+  const quiet = !before && !ledger.items.some((i) => i.status === 'open');
+  print(args.silent && quiet ? SILENT : text);
 }
 
 function cmdClose(args, status) {
@@ -446,7 +449,10 @@ function cmdClose(args, status) {
   else print(`👍 ${it.id} skipped (keeping it). ${money(t.recoverable, ledger.currency)} still recoverable.${tail}`);
 }
 
-// What a scheduled reminder says when it fires. NOTHING_TO_DO tells the agent to stay quiet.
+// OpenClaw drops a scheduled job's output when it is exactly this token.
+const SILENT = 'NO_REPLY';
+
+// What a scheduled reminder says when it fires. NOTHING_TO_DO means stay quiet.
 export function remindText(it, now = today()) {
   if (!it || it.status !== 'open') return 'NOTHING_TO_DO';
   const d = daysBetween(now, it.deadline);
@@ -465,7 +471,8 @@ function cmdRemind(args) {
   refresh(ledger, now);
   saveLedger(ledger);
   const it = ledger.items.find((x) => x.id === args._[0] || x.id === `cb-${args._[0]}`);
-  print(remindText(it, now));
+  const text = remindText(it, now);
+  print(args.silent && text === 'NOTHING_TO_DO' ? SILENT : text);
 }
 
 function runOpenclaw(argv, dry) {
@@ -486,7 +493,7 @@ const jobId = (out) => {
   }
 };
 
-// A handled item's pending reminders would only wake the agent to say NO_REPLY, so cancel them.
+// A handled item's pending reminders would only fire to stay silent, so cancel them.
 function cancelReminders(it) {
   let n = 0;
   for (const r of it.reminders ?? []) {
@@ -521,14 +528,37 @@ export function reminderPlan(it, now = today(), time = '09:00', nowInstant = new
   return plan;
 }
 
-// Reminders run as short isolated agent turns whose reply is announced to the user's chat:
-// the channel they last talked on, unless --channel/--to pin one. --main instead drops a
-// system event into the main session.
-function deliveryArgs(args, prompt) {
+// The node a scheduled job should run, weeks from now. process.execPath can be a versioned path
+// (Homebrew's Cellar/node/23.7.0/…) that an upgrade deletes, so prefer the PATH entry that points
+// at the same binary (e.g. /opt/homebrew/bin/node).
+function nodeBin() {
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return undefined; } };
+  const self = real(process.execPath);
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    const p = path.join(dir, process.platform === 'win32' ? 'node.exe' : 'node');
+    if (path.isAbsolute(p) && real(p) === self) return p;
+  }
+  return process.execPath;
+}
+
+// How a scheduled job runs and where its text goes.
+// Default: an OpenClaw command job. The Gateway runs this script itself (no model turn, no
+// tokens) and announces its stdout to the chat the user last talked on, unless --channel/--to
+// pin one. A handled item prints NO_REPLY, which OpenClaw suppresses. The reminder lands in
+// that chat's transcript, so a reply like "draft it" reaches the agent with context.
+// --agent-turn: run an isolated agent turn with `prompt` instead (for Gateways that disable
+// host command jobs). --main: drop `prompt` into the main session as a system event.
+function deliveryArgs(args, cliArgs, prompt) {
   const agent = args.agent ?? agentId();
-  if (agent) return [...deliveryArgs({ ...args, agent: false }, prompt), '--agent', String(agent)];
-  if (args.main) return ['--session', 'main', '--system-event', prompt];
-  return ['--message', prompt, '--session', 'isolated', '--announce', '--channel', String(args.channel ?? 'last'), ...(args.to ? ['--to', String(args.to)] : [])];
+  const route = ['--announce', '--channel', String(args.channel ?? 'last'), ...(args.to ? ['--to', String(args.to)] : [])];
+  let run;
+  if (args.main) run = ['--session', 'main', '--system-event', prompt];
+  else if (args['agent-turn']) run = ['--message', prompt, '--session', 'isolated', ...route];
+  else {
+    const env = [`CLAWBACK_HOME=${path.resolve(home())}`, ...(process.env.CLAWBACK_TODAY ? [`CLAWBACK_TODAY=${process.env.CLAWBACK_TODAY}`] : [])];
+    run = ['--command-argv', JSON.stringify([nodeBin(), path.join(SKILL_DIR, 'scripts', 'clawback.mjs'), ...cliArgs, '--silent']), ...env.flatMap((e) => ['--command-env', e]), ...route];
+  }
+  return [...run, ...(agent ? ['--agent', String(agent)] : [])];
 }
 
 function cmdSchedule(args) {
@@ -545,7 +575,7 @@ function cmdSchedule(args) {
       if (it.reminders.some((x) => x.name === r.name && x.at === r.at)) continue;
       const prompt = `Clawback reminder for ${it.id}. Run: node "${SKILL_DIR}/scripts/clawback.mjs" remind ${it.id} — if it prints NOTHING_TO_DO, reply exactly NO_REPLY. Otherwise reply with that text and offer to draft the message.`;
       const out = runOpenclaw(
-        ['automations', 'create', '--at', r.at, '--name', r.name, '--declaration-key', `${r.name}@${r.at}`, ...deliveryArgs(args, prompt), '--delete-after-run'],
+        ['automations', 'create', '--at', r.at, '--name', r.name, '--declaration-key', `${r.name}@${r.at}`, ...deliveryArgs(args, ['remind', it.id], prompt), '--delete-after-run'],
         args['dry-run'],
       );
       const job = args['dry-run'] ? undefined : jobId(out);
@@ -564,7 +594,7 @@ function cmdSetup(args) {
   const tz = String(args.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const prompt = `Clawback daily digest. Run: node "${SKILL_DIR}/scripts/clawback.mjs" digest — then reply with its output exactly as printed. If it says nothing is open, reply exactly NO_REPLY.`;
   const out = runOpenclaw(
-    ['automations', 'create', '--cron', `${m} ${h} * * *`, '--tz', tz, '--name', 'clawback daily digest', '--declaration-key', 'clawback-daily-digest', ...deliveryArgs(args, prompt)],
+    ['automations', 'create', '--cron', `${m} ${h} * * *`, '--tz', tz, '--name', 'clawback daily digest', '--declaration-key', 'clawback-daily-digest', ...deliveryArgs(args, ['digest'], prompt)],
     args['dry-run'],
   );
   const job = args['dry-run'] ? undefined : jobId(out);
@@ -824,14 +854,15 @@ const HELP = `clawback — never miss a return window, trial cancellation or ref
 
   add --data '<json>' | --file f.json | stdin   add or update obligation(s); computes the deadline
   scan <folder>                                 pre-filter an inbox export for money-back emails
-  digest [--within 30]                          today's chat digest
+  digest [--within 30] [--silent]               today's chat digest (--silent: NO_REPLY if nothing open)
   list [--status open|done|missed|skipped|all]  list items      due [--within 7]   due soon
-  remind <id>                                   text for a reminder (NOTHING_TO_DO if handled)
+  remind <id> [--silent]                        text for a reminder (NOTHING_TO_DO, or NO_REPLY with --silent, if handled)
   draft <id>                                    ready-to-send return / cancel / claim message
   done <id> [--recovered 12.34]                 mark recovered   skip <id> [--reason ...]  keep it
-  schedule <id>|--all [--time 09:00] [--channel telegram --to <chat>] [--main] [--dry-run]
-  setup [--time 09:00] [--tz Area/City] [--channel ... --to ...] [--main] [--dry-run]   daily digest job
-                      (reminders go to the chat you last used unless --channel/--to pin one)
+  schedule <id>|--all [--time 09:00] [--channel telegram --to <chat>] [--agent-turn|--main] [--dry-run]
+  setup [--time 09:00] [--tz Area/City] [--channel ... --to ...] [--agent-turn|--main] [--dry-run]   daily digest job
+                      (jobs run this script with no model turn and post to the chat you last used,
+                       unless --channel/--to pin one; --agent-turn makes them agent turns instead)
   policy [merchant]   policy-set <merchant> --days N [--holiday-until 01-31] [--price-adjust-days N] [--source url]
   stats               dashboard [--out file.html]
 
