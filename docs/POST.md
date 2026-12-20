@@ -14,16 +14,17 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 
 ## What it does
 
-<!-- REPLACE THIS OPENING WITH YOUR OWN STORY: a return window, trial or rebate you actually missed, and
-what it cost you. Judges and readers respond to a real moment. Don't keep a story that isn't yours. -->
+Last month two free trials got me. I signed up for Bolt Food's and Revolut's, forgot about both, and
+only noticed when €5 and €7 left my account. Not a disaster, but nothing was watching those
+dates, and that's the whole problem.
 
-Every January, money quietly leaks out through deadlines nobody writes down:
+After the holidays those dates are everywhere:
 
-- the headphones I meant to return (the holiday return window closed on Jan 31),
-- the "7-day free trial" that became $15.99 a month,
-- the espresso machine that dropped $50 in the Boxing Week sale *inside* its price-protection window,
-- the $50 mail-in rebate that needed a postmark by Jan 15,
-- the refund that was "on its way" and never arrived.
+- a holiday return window that closes on Jan 31,
+- a "7-day free trial" that turns into $15.99 a month,
+- an espresso machine that drops $50 in the Boxing Week sale *inside* its price-protection window,
+- a $50 mail-in rebate that needs a postmark by Jan 15,
+- a refund that was "on its way" and never arrived.
 
 None of these is hard. They're just **deadlines buried in emails**, and nobody tracks them.
 

@@ -22,7 +22,7 @@ say them in your own words.
 
 | # | On screen | Say (roughly) | ~sec |
 |---|---|---|---|
-| 0 | Start recording, terminal shows "Ready" | *Your story in one or two sentences*, then: "Deadlines like that are buried in emails, and nobody tracks them. So I built Clawback, an OpenClaw agent that does." | 15 |
+| 0 | Start recording, terminal shows "Ready" | "Last month I forgot to cancel two free trials, Bolt Food and Revolut, and lost 12 euros before I noticed. Deadlines like that are buried in emails, and nobody tracks them. So I built Clawback, an OpenClaw agent that does." | 15 |
 | 1 | Press Enter: the 11-email inbox | "This is a fictional December inbox: orders, trials, a rebate, a refund, plus newsletters that don't matter." | 8 |
 | 2 | Enter: **sweep** | "I ask it to sweep the inbox. The model reads the emails, but the dates come from a small deterministic CLI: it works out each deadline from the store's policy, and it rejects any window the email doesn't actually state." *(Wait for the reply, then point at the total and the question at the end.)* "$876.98 recoverable, and look at the end: it doesn't know Quillfeather's return policy, so it asks me instead of guessing." | 35 |
 | 3 | Enter: answer **"Quillfeather gives 45 days"** | "I tell it, and it remembers that policy, quoting my words." | 10 |
