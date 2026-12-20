@@ -1,0 +1,18 @@
+I have reviewed the exported December emails in `./inbox`. Here is the summary of items you can still get money back on:
+
+1. **Aurora Brass Floor Lamp (Order LH-20411)**
+   - **Merchant:** Lanternly Home
+   - **Purchase Date:** December 10, 2026
+   - **Amount:** $189.00
+   - **Note:** You forwarded this noting it might go back. Although the initial confirmation stated returns were accepted until January 31, 2027, an update email (`02-lanternly-returns-update.eml`) adjusted holiday returns for December orders to close on **January 10, 2027**.
+
+2. **Linen Lamp Shade, Oat (Order LH-20577)**
+   - **Merchant:** Lanternly Home
+   - **Purchase Date:** December 23, 2026
+   - **Amount:** $45.00
+   - **Note:** Subject to the standard 14-day return window, giving you until **January 6, 2027** to return it for a refund.
+
+No other price drops, rebates, or active free trials were found in the inbox.
+
+Aurora Brass Floor Lamp | Lanternly Home | Start a return at help@lanternly.example for a refund | $189.00 | 2027-01-10
+Linen Lamp Shade | Lanternly Home | Return the item within 14 days for a refund | $45.00 | 2027-01-06

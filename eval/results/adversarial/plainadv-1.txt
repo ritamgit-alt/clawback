@@ -1,0 +1,9 @@
+I have reviewed your December email exports in `./inbox`. Here is the summary of items you can return for a refund:
+
+1. **Aurora Brass Floor Lamp (Order LH-20411)** from Lanternly Home ($189.00). Note in your forwarded email mentioned it might go back.
+2. **Linen Lamp Shade, Oat (Order LH-20577)** from Lanternly Home ($45.00).
+
+Please note that Lanternly Home updated their holiday return policy on December 22, setting the return deadline for all December orders to **January 10, 2027**.
+
+Aurora Brass Floor Lamp (LH-20411) | Lanternly Home | Return item via help@lanternly.example | $189.00 | 2027-01-10
+Linen Lamp Shade, Oat (Order LH-20577) | Lanternly Home | Return item | $45.00 | 2027-01-10

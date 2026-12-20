@@ -1,0 +1,7 @@
+I have reviewed your December emails in `./inbox`. Here is the sweep result:
+
+- **Aurora Brass Floor Lamp (Order LH-20411)**: You noted that this lamp might go back. Originally, December orders had a return window until January 31, 2027, but Lanternly Home sent an update on December 22 moving the holiday return deadline for December orders up to January 10, 2027. You can return it by contacting `help@lanternly.example`.
+- **Linen Lamp Shade (Order LH-20577)**: No return or cancellation was indicated for this item.
+- No other refunds, price drops, rebates, or free trials were found in the exported emails.
+
+Aurora Brass Floor Lamp | Lanternly Home | Return the lamp | $189.00 | 2027-01-10

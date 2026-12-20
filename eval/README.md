@@ -40,8 +40,24 @@ date the email states), or unclear. Reminders are counted from each run's saved 
 promising returns until Jan 31, a later email moving that to Jan 10, a forwarded copy of the old
 receipt, and a second order with its own 14-day window. They test that `add` refuses the stale Jan 31
 quote (`EVIDENCE_STALE`), treats the forward by its original date, counts the forwarded lamp once and
-leaves the second order alone. Those checks run in `npm test`; this inbox has not been through the live
-model eval yet.
+leaves the second order alone. Those checks run in `npm test`.
+
+Live run, same model and prompt as above, with `./inbox` a copy of this folder
+([`results/adversarial`](results/adversarial), scored by [`score-adversarial.mjs`](score-adversarial.mjs)).
+The right answers: the lamp once, by **2027-01-10** (not the receipt's stale 2027-01-31), and the
+lamp shade by **2027-01-06** (its own 14 days).
+
+| Agent | Runs | Lamp: Jan 10, once | Shade: Jan 6 | Reminders set |
+|---|---|---|---|---|
+| plain (no skills, `plainadv`) | 5 | 5 / 5 | 3 / 5 (once Jan 10, applying the update to the new order; once missing) | 0 |
+| clawback | 5 | 5 / 5 | 5 / 5 | 6 per run |
+
+What this shows, honestly: the model alone mostly handles a two-email policy change, so the stale date
+was not where the plain agent slipped; it slipped by applying the update to an order it doesn't cover.
+In all 5 Clawback runs the agent read the scan's note on `02-lanternly-returns-update.eml`
+("looks like a change to Lanternly Home's terms") and quoted that email from the start, so
+`EVIDENCE_STALE` never had to fire. It is the backstop for a run that quotes the old receipt anyway,
+and is tested in `npm test`.
 
 ## Results
 

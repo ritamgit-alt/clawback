@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "items": [
+    {
+      "kind": "return",
+      "merchant": "Lanternly Home",
+      "item": "Aurora Brass Floor Lamp",
+      "amount": 189,
+      "order_id": "LH-20411",
+      "purchase_date": "2026-12-10",
+      "deadline": "2027-01-10",
+      "evidence": "Holiday returns for December orders now close on January 10, 2027",
+      "contact": "help@lanternly.example",
+      "source": "02-lanternly-returns-update.eml",
+      "currency": "USD",
+      "deadline_basis": "the merchant says: \"Holiday returns for December orders now close on January 10, 2027\"",
+      "action": "return it",
+      "id": "cb-ea03a3",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-ea03a3 T-7",
+          "at": "2027-01-03T07:00:00.000Z",
+          "job": "27453a79-f467-4056-9942-6a537886a365"
+        },
+        {
+          "name": "clawback cb-ea03a3 T-2",
+          "at": "2027-01-08T07:00:00.000Z",
+          "job": "7bd056c8-51fc-45bf-a8b3-9edbe888790d"
+        },
+        {
+          "name": "clawback cb-ea03a3 T-0",
+          "at": "2027-01-10T07:00:00.000Z",
+          "job": "2d940f16-7019-4017-aab4-0cd7fc51b860"
+        }
+      ]
+    },
+    {
+      "kind": "return",
+      "merchant": "Lanternly Home",
+      "item": "Linen Lamp Shade, Oat",
+      "amount": 45,
+      "order_id": "LH-20577",
+      "purchase_date": "2026-12-23",
+      "return_days": 14,
+      "evidence": "Returns are accepted within 14 days of purchase",
+      "contact": "help@lanternly.example",
+      "source": "04-lanternly-order-2.eml",
+      "currency": "USD",
+      "deadline": "2027-01-06",
+      "deadline_basis": "14-day return window from Wed, Dec 23 (the merchant says: \"Returns are accepted within 14 days of purchase\")",
+      "action": "return it",
+      "id": "cb-c20c81",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-c20c81 T-0",
+          "at": "2027-01-06T07:00:00.000Z",
+          "job": "68881677-253c-438e-bfae-69a5c9466c43"
+        },
+        {
+          "name": "clawback cb-c20c81 T-7",
+          "at": "2026-12-30T07:00:00.000Z",
+          "job": "e6fb9d73-73ac-48ee-996a-e5e48f537bbb"
+        },
+        {
+          "name": "clawback cb-c20c81 T-2",
+          "at": "2027-01-04T07:00:00.000Z",
+          "job": "d4c726da-916f-415a-8f08-d758d26df346"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-27",
+      "id": "cb-ea03a3",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-c20c81",
+      "type": "added"
+    }
+  ],
+  "scan_dir": "<sandbox>/ws-clawback/inbox",
+  "last_scan": [
+    {
+      "file": "01-lanternly-order.eml",
+      "merchant": "Lanternly Home",
+      "from": "Lanternly Home <orders@lanternly.example>",
+      "subject": "Your Lanternly order LH-20411 is confirmed",
+      "kind": "return",
+      "order_ids": [
+        "LH-20411"
+      ],
+      "amount": "$189.00"
+    },
+    {
+      "file": "03-fwd-lanternly-order.eml",
+      "merchant": "You",
+      "from": "You <you@example.com>",
+      "subject": "Fwd: Your Lanternly order LH-20411 is confirmed",
+      "kind": "return",
+      "order_ids": [
+        "LH-20411"
+      ],
+      "amount": "$189.00"
+    },
+    {
+      "file": "04-lanternly-order-2.eml",
+      "merchant": "Lanternly Home",
+      "from": "Lanternly Home <orders@lanternly.example>",
+      "subject": "Your Lanternly order LH-20577 is confirmed",
+      "kind": "return",
+      "order_ids": [
+        "LH-20577"
+      ],
+      "amount": "$45.00"
+    }
+  ]
+}
