@@ -13,6 +13,8 @@ the right moment with the return or cancellation email already written, and it k
 
 ▶️ **[Watch the 2¾-minute demo](https://youtu.be/tjyK5agm8tM)**: one real take on Telegram, with what the agent does behind the scenes ([how it was made](docs/VIDEO.md)).
 
+📝 **[The full write-up on DEV](https://dev.to/ritamgit_alt/a-fake-december-inbox-hid-111698-in-money-back-deadlines-a-plain-ai-agent-missed-349-of-it-10-3iia)**: how it works, what testing it on a real gateway taught me, and the eval against a plain agent. Entry for the DEV OpenClaw Challenge, Round 2.
+
 ```
 🦞 Clawback · Sun, Dec 27
 $1,116.98 still recoverable · $0.00 clawed back · $0.00 lost
