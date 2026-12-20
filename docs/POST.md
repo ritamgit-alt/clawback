@@ -149,7 +149,7 @@ No login or API key is needed to try it: `npm test` and `demo/cli-walkthrough.sh
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 33 tests, no dependencies
+npm test                      # 34 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
 demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```
