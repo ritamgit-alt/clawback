@@ -12,6 +12,8 @@ Other title options:
   - "Clawback: an OpenClaw elf that gets your holiday money back before the deadline does"
 Another Round 2 entry is called "ClawBack" (about backups), so keep "money back" or "deadline" in the title. -->
 
+*This is a submission for the [OpenClaw Challenge: Round 2](https://dev.to/challenges/openclaw-2026-12-16).*
+
 ## What it does
 
 Last month two free trials got me. I signed up for Bolt Food's and Revolut's, forgot about both, and
@@ -110,7 +112,7 @@ model turns are sped up, and the video labels them.
    with its reason, and refuses Quillfeather because nobody knows that store's return window. The
    reply: **$876.98 recoverable**, and a question instead of a guess.
 2. **"Quillfeather gives 45 days."** `policy-set` stores my words as the source. **$1,116.98.**
-3. **A photo of a receipt, "Just bought this."** The agent reads it and adds the jacket and socks
+3. **Just a photo of a receipt, no caption.** The agent reads it and adds the jacket and socks
    under Parcelwick's holiday window. **$1,259.98.**
 4. **Fast-forward to Dec 27.** The reminder job runs in 401 ms, with no model involved, and "🔴 Last
    day to cancel… Glimmerstream" lands in Telegram.
@@ -121,20 +123,6 @@ Everything in the demo is fictional: 11 emails from made-up stores on reserved `
 `demo/inbox`. "Today" is pinned to Dec 27 with `CLAWBACK_TODAY`. You can record the same take with
 `demo/telegram-demo.sh` ([how](https://github.com/ritamgit-alt/clawback/blob/main/docs/VIDEO.md)),
 or run it in a terminal with `demo/live-demo.sh`.
-
-Here's the first reply from a separate terminal run, as text. The prompt was *"I exported my December emails to ./inbox.
-Can you sweep them for anything I could still get money back on?"*, on OpenClaw 2026.12.16 with
-`gemini-flash-lite-latest`:
-
-> 🦞 **$876.98 still recoverable** · Sun, Dec 27
->
-> 🔴 **Today:** `cb-7df763` — Glimmerstream Premium ($15.99 renewal): Last day to cancel today (renews Dec 28).
->
-> 🟠 **Overdue / Next 2 days:** `cb-055283` — Parcelwick Fleece-lined Slippers ($64.00 refund): 1 day overdue. · `cb-ced39f` — Copperkettle Kitchen Barista Pro Espresso Machine ($50.00 price drop): 2 days left (by Tue, Dec 29).
->
-> 🟡 **This week & later:** Copperkettle return ($349.00, by Dec 30) · Mossbank duvet ($129.00, by Dec 31) · Hollowpine headphones ($189.00, Jan 31) · Pacewell Plus ($79.99 renewal, cancel by Jan 7) · Voltbasket rebate ($50.00, by Jan 15)
->
-> What is Quillfeather Outfitters's return window for the Harbor Wool Overcoat (`QF-5560`, $240.00), or should I look it up?
 
 ## What testing it on a real gateway taught me
 
@@ -225,6 +213,10 @@ easy to adopt (`./setup.sh`, then forward emails to a Telegram bot).
 
 Repo: https://github.com/ritamgit-alt/clawback (MIT)
 
+No login or API key is needed to try it: `npm test` and `demo/cli-walkthrough.sh` run the whole
+flow on the fictional inbox with no model. With OpenClaw and any model provider, `demo/live-demo.sh`
+runs it with the real agent.
+
 ```bash
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
@@ -239,81 +231,20 @@ with Google Gemini (Flash-Lite). A stronger tool-calling model makes the convers
 
 ## Agent Session
 
-One real turn from the demo: OpenClaw 2026.12.16, the `clawback` agent, `gemini-flash-lite-latest` in
-Code Mode. It's trimmed, and `…` marks the cuts. Everything else is as the agent and the CLI produced it.
+This is the real OpenClaw session behind the video: the `clawback` agent on Telegram, running
+`gemini-flash-lite-latest` in Code Mode on OpenClaw 2026.12.16. It's exported from OpenClaw's own
+transcript. I removed my Telegram ID, my home-folder paths, the raw image data and OpenClaw's internal
+bookkeeping. The messages, tool calls and tool results are exactly as they happened.
 
-> **You:** I exported my December emails to ./inbox. Can you sweep them for anything I could still get money back on?
+{% agent_session clawback-on-telegram-an-openclaw-agent-sweeps-an-inbox-reads-a-receipt-and-claws-back-1599-lhfvtp %}
 
-**1. It loads its skill**, then scans the inbox through the CLI (`$CLAWBACK_CLI` comes from `setup.sh`):
-
-```js
-return await skills.read("clawback");
-```
-```js
-const CB = 'node "$CLAWBACK_CLI"';
-const sh = async (command) => {
-  const r = await exec({ command, awaitResults: true });
-  return typeof r === "string" ? r : r.aggregated ?? "";
-};
-const scanResult = await sh(`${CB} scan ./inbox`);
-```
-```
-{ "scanned": 11, "candidates": 9, "ignored_as_noise": 2, "results": [ … ] }
-```
-
-**2. It adds everything in one call.** Where an email states a window, it quotes the store:
-
-```js
-const items = [
-  {
-    "kind": "return",
-    "merchant": "Hollowpine Audio",
-    "item": "Drift ANC Wireless Headphones",
-    "amount": 189,
-    "order_id": "HPA-48213",
-    "purchase_date": "2026-12-12",
-    "deadline": "2027-01-31",
-    "evidence": "Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31.",
-    …
-  },
-  …
-];
-const addRes = await sh([`${CB} add <<'EOF'`, JSON.stringify(items), "EOF"].join("\n"));
-```
-```
-Added cb-9b7780  Return · Hollowpine Audio — Drift ANC Wireless Headphones ($189.00) · 35 days left (by Sun, Jan 31)
-  why: the merchant says: "Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31."
-Added cb-7df763  Cancel · Glimmerstream — Premium ($15.99 renewal) · last day is TODAY
-  why: renews Mon, Dec 28, so cancel by the day before
-Added cb-af9e2c  Return · Copperkettle Kitchen — Barista Pro Espresso Machine, Brushed Steel ($349.00) · 3 days left (by Wed, Dec 30)
-  why: 15-day return window from Tue, Dec 15 (the merchant says: "Return policy: 15 days from purchase, unused, in the original box.")
-Added cb-0aaf07  Submit · Voltbasket — Nestwise Smart Thermostat ($50.00) · 19 days left (by Fri, Jan 15)
-  why: the merchant says: "Submissions must be postmarked by Jan 15, 2027."
-Added cb-ced39f  Claim · Copperkettle Kitchen — Barista Pro Espresso Machine ($50.00 back) · 2 days left (by Tue, Dec 29)
-  why: 14-day price-adjustment window from Tue, Dec 15 (known policy: demo policy (fictional merchant))
-…
-NEEDS INPUT [POLICY_UNKNOWN] Quillfeather Outfitters — Harbor Wool Overcoat, Charcoal, M: I don't know Quillfeather Outfitters's return window. Ask the user or look it up, then run: policy-set "Quillfeather Outfitters" --days N --source <url>
-
-(Command exited with code 3)
-```
-
-**3. It tries to look the policy up.** The search provider returns HTTP 429, and the agent doesn't
-fill in a guess.
-
-**4. It schedules the reminders and builds the digest:**
-
-```js
-await sh(`${CB} schedule --all`);
-return await sh(`${CB} digest`);
-```
-```
-🦞 Clawback · Sun, Dec 27
-$876.98 still recoverable · $0.00 clawed back · $0.00 lost
-…
-```
-
-**5. It replies** with the digest and one question: *"For the Quillfeather Outfitters overcoat
-($240.00), I need their return window."*
+Things to look for:
+- **The first turn:** it loads its skill, runs `scan`, then adds every item in one CLI call. The
+  CLI's answer ends with `NEEDS INPUT [POLICY_UNKNOWN]` for Quillfeather, so the reply asks instead of guessing.
+- **After "Quillfeather gives 45 days":** `policy-set --source user --user-said "…"` saves my exact words as the source.
+- **The photo:** `view_image` on the receipt, then `add` with the merchant's holiday-return wording as evidence.
+- **The `[clawback cb-7df763 T-0]` message:** that's the reminder automation's own output, posted
+  into the chat with no model turn. That's why "Yes, draft…" right after it works.
 
 ## Disclosure
 

@@ -17,7 +17,7 @@ labelled "» sped up" on screen. The voiceover was recorded separately and laid 
 |---|---|
 | "I exported my December emails to ./inbox. Can you sweep them…?" | `scan`: 11 emails, 9 candidates, 2 ignored as noise. `add`: each deadline with its `why:`. Quillfeather was refused with `POLICY_UNKNOWN`. `schedule --all`, then `digest`: **$876.98** recoverable, ending with a question about Quillfeather |
 | "Quillfeather gives 45 days for returns." | `policy-set … --source user --user-said "…"`, then `add`: the coat, by Wed, Feb 3. **$1,116.98** |
-| A photo of `demo/receipts/parcelwick-receipt.png`, captioned "Just bought this" | Read the photo, added the jacket and the socks with Parcelwick's holiday window (Jan 15). **$1,259.98** |
+| A photo of `demo/receipts/parcelwick-receipt.png`, no caption | Read the photo, added the jacket and the socks with Parcelwick's holiday window (Jan 15). **$1,259.98** |
 | *(no message)* | The view lists the reminder automations, then runs the Dec 27 one with `openclaw automations run`. It ran in 401 ms and the reminder arrived in Telegram |
 | "Yes, draft the Glimmerstream cancellation." | `draft`: the cancellation email, ready to send |
 | "Done, I cancelled Glimmerstream." | `done`: **$15.99 clawed back**, 1 pending reminder cancelled. `stats`: $1,243.99 still recoverable |
@@ -37,7 +37,7 @@ demo/telegram-demo.sh --cleanup  # back to your real ledger; removes every demo 
 
 1. `I exported my December emails to ./inbox. Can you sweep them for anything I could still get money back on?`
 2. `Quillfeather gives 45 days for returns.`
-3. A photo of `demo/receipts/parcelwick-receipt.png` with the caption `Just bought this`
+3. A photo of `demo/receipts/parcelwick-receipt.png` (a caption is optional; the take had none)
 4. Once the reminder has landed: `Yes, draft the Glimmerstream cancellation.`
 5. `Done, I cancelled Glimmerstream.`
 
