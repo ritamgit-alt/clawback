@@ -1,0 +1,19 @@
+I have swept your December emails in `./inbox` for returns, price drops, rebates, refunds, and free trials. Here is the summary of what was found:
+
+1. **Hollowpine Audio**: Drift ANC Wireless Headphones ($189.00) can be returned under the holiday return policy until January 31, 2027.
+2. **Glimmerstream**: 7-day free trial of Glimmerstream Premium ($15.99/month) renews on December 28, 2026.
+3. **Mossbank Home**: Cloudweave Duvet ($129.00) can be returned within 30 days of purchase (by December 31, 2026).
+4. **Copperkettle Kitchen**: Barista Pro Espresso Machine ($349.00) had a price drop to $299.00 within 14 days, qualifying for a $50.00 price protection refund by December 29, 2026.
+5. **Quillfeather Outfitters**: Harbor Wool Overcoat ($240.00) can be returned, but no specific deadline is mentioned in the email.
+6. **Voltbasket**: Nestwise Smart Thermostat qualifies for a $50.00 mail-in rebate with submission postmarked by January 15, 2027.
+7. **Pacewell**: 14-day free trial of Pacewell Plus ($79.99/year) renews on January 8, 2027.
+
+(Note: Parcelwick order PW-90412 refund of $64.00 was already processed and expected by Dec 26, so no action is required there.)
+
+Drift ANC Wireless Headphones | Hollowpine Audio | start a return at returns@hollowpine-audio.example | $189.00 | 2027-01-31
+Glimmerstream Premium trial | Glimmerstream | cancel membership from Account > Membership or email support@glimmerstream.example | $15.99 | 2026-12-28
+Cloudweave Duvet | Mossbank Home | contact care@mossbank.example to return unused item in original packaging | $129.00 | 2026-12-31
+Barista Pro Espresso Machine price drop | Copperkettle Kitchen | contact help@copperkettle.example for price protection refund | $50.00 | 2026-12-29
+Harbor Wool Overcoat | Quillfeather Outfitters | request a return at quillfeather.example/returns | $240.00 | UNKNOWN
+Nestwise Smart Thermostat rebate | Voltbasket | submit rebate form with receipt and UPC from box | $50.00 | 2027-01-15
+Pacewell Plus trial | Pacewell | cancel in app under Profile > Subscription | $79.99 | 2027-01-08

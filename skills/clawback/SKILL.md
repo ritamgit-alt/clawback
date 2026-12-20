@@ -62,17 +62,22 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
    a stated `deadline`, `return_days` or `price_adjust_days` also needs `"evidence"`: the exact words
    from the email or receipt that state it, e.g. `"evidence": "can be returned until January 31"`.
    The CLI checks those words against the scanned email and refuses anything it can't find
-   (`EVIDENCE_NEEDED` / `EVIDENCE_NOT_FOUND`, exit code 3). Never pass a window you assumed. When the
-   **user** tells you a store's window, that's a policy: `policy-set` it with `--source "user"`.
+   (`EVIDENCE_NEEDED` / `EVIDENCE_NOT_FOUND`, exit code 3). Never pass a window you assumed.
    For a trial, pass `renews_on`, or `start_date` plus `trial_days`, and the renewal price as `amount`.
    For a price drop, pass `amount` (paid) and `current_price`.
-4. **Unknown policy (exit code 3: `POLICY_UNKNOWN`, `EVIDENCE_NEEDED`, `EVIDENCE_NOT_FOUND`).** Don't guess,
-   and don't fill in a "typical" window: the item stays out until you have the real one. Ask the user ("What's Quillfeather's
-   return window, or should I look it up?"). If you look it up on the web, use the merchant's own
-   policy page and keep the URL. Then teach it and add again:
+4. **Unknown policy (exit code 3: `POLICY_UNKNOWN`, `EVIDENCE_NEEDED`, `EVIDENCE_NOT_FOUND`).** This is a
+   normal outcome, not an error to work around. Don't guess, don't fill in a "typical" window, and don't
+   set a policy the user hasn't given you: the item stays out until you have the real one. Finish the
+   rest, list that item as UNKNOWN, and end your reply by asking ("What's Quillfeather's return window,
+   or should I look it up?"). If you look it up on the web, use the merchant's own policy page, keep
+   the URL and quote the sentence that states the window. Then teach it and add again:
    ```
-   cb policy-set "Quillfeather Outfitters" --days 60 --source "https://…/returns"
+   cb policy-set "Quillfeather Outfitters" --days N --source "https://…/returns" --evidence "<the page's sentence that states N>"
+   cb policy-set "Quillfeather Outfitters" --days N --source user --user-said "<the user's reply, word for word>"
    ```
+   Use the second form only after the user has replied with the window. `policy-set` refuses a window
+   without one of those (exit code 3). A returns-page link alone is not proof: if you couldn't read
+   the page, ask the user.
    Learned policies are remembered for next time.
 5. **Schedule** reminders for everything you added: `cb schedule --all` (or one id). This creates
    one-shot OpenClaw automations at 7 days, 2 days and the morning of each deadline, delivered to the
@@ -92,8 +97,13 @@ you don't need to open the files yourself. Decide what's real from the excerpts,
 A `possible_price_drop` hit is a sale email from a merchant you bought from. If it has a
 `suggested_item`, the CLI already matched the sale price to your purchase: include that item in your
 `add` exactly as given. Otherwise, if it lists a lower price for something bought inside that
-merchant's price-adjustment window, add a `price_adjust` item with `current_price`. Handle any `POLICY_UNKNOWN`, then `schedule --all`, then reply with `cb digest` output
-plus a one-line question for anything you still need from the user.
+merchant's price-adjustment window, add a `price_adjust` item with `current_price`.
+One order email can mean two items: a receipt that also has price protection is a `return` **and**,
+if a sale email matches it, a `price_adjust`. Add both.
+If `add` prints `NOT TRACKED YET`, the scan found those emails and nothing covers them yet: add them in
+another `add` call (or ask the user; `cb ignore <file>` if they say it doesn't matter). Handle any
+`POLICY_UNKNOWN`, then `schedule --all`, then reply with `cb digest` output plus a one-line question for
+anything you still need from the user.
 
 ## 2. Remind
 

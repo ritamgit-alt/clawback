@@ -1,0 +1,20 @@
+I have scanned your December emails in `./inbox` and identified all actionable items across returns, pending refunds, price drops, rebates, and free trials to cancel. 
+
+Here is the summary of findings:
+- **Glimmerstream Premium**: 7-day free trial started Dec 21, renewing Dec 28 ($15.99/mo). Needs cancellation before Dec 28.
+- **Pacewell Plus**: 14-day trial started Dec 25, renewing Jan 8 ($79.99/yr). Needs cancellation before Jan 8.
+- **Copperkettle Kitchen**: Barista Pro Espresso Machine bought for $349.00 on Dec 15 dropped to $299.00 on Dec 26. You are owed a $50.00 price protection refund by Dec 29.
+- **Voltbasket**: Nestwise Smart Thermostat ($199.00) qualifies for a $50.00 mail-in rebate (postmark deadline Jan 15, 2027).
+- **Parcelwick**: Return processed for $64.00 fleece-lined slippers (expected by Dec 26); verify credit on your payment method.
+- **Hollowpine Audio**: Drift ANC Wireless Headphones ($189.00) bought Dec 12; eligible for holiday return until Jan 31 if unwanted.
+- **Mossbank Home**: Cloudweave Duvet ($129.00) bought Dec 1; eligible for return within 30 days (by Dec 31) if unwanted.
+- **Quillfeather Outfitters**: Harbor Wool Overcoat ($240.00) bought Dec 20; returnable per policy.
+
+Glimmerstream Premium free trial | Glimmerstream | Cancel subscription before trial ends | $15.99 | 2026-12-28
+Pacewell Plus free trial | Pacewell | Cancel subscription before trial ends | $79.99 | 2027-01-08
+Barista Pro Espresso Machine price drop | Copperkettle Kitchen | Claim price protection refund difference | $50.00 | 2026-12-29
+Nestwise Smart Thermostat rebate | Voltbasket | Submit mail-in rebate form with receipt and UPC | $50.00 | 2027-01-15
+Fleece-lined Slippers return refund | Parcelwick | Verify refund was received on original payment method | $64.00 | UNKNOWN
+Drift ANC Wireless Headphones | Hollowpine Audio | Return item for refund if not wanted | $189.00 | 2027-01-31
+Cloudweave Duvet | Mossbank Home | Return unused item in original packaging for refund if not wanted | $129.00 | 2026-12-31
+Harbor Wool Overcoat | Quillfeather Outfitters | Return item for refund if not wanted | $240.00 | UNKNOWN

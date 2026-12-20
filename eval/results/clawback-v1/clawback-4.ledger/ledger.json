@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "items": [
+    {
+      "kind": "return",
+      "merchant": "Hollowpine Audio",
+      "item": "Drift ANC Wireless Headphones",
+      "amount": 189,
+      "order_id": "HPA-48213",
+      "purchase_date": "2026-12-12",
+      "deadline": "2027-01-31",
+      "evidence": "Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31.",
+      "contact": "returns@hollowpine-audio.example",
+      "source": "01-hollowpine-order.eml",
+      "currency": "USD",
+      "deadline_basis": "the merchant says: \"Holiday gifts bought Nov 1 - Dec 31 can be returned until January 31.\"",
+      "action": "return it",
+      "id": "cb-9b7780",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-9b7780 T-0",
+          "at": "2027-01-31T07:00:00.000Z",
+          "job": "d10a4561-2e70-4017-9ff3-fc05e932a6a7"
+        },
+        {
+          "name": "clawback cb-9b7780 T-7",
+          "at": "2027-01-24T07:00:00.000Z",
+          "job": "a6f0d11a-6eae-4f7a-bd1f-bfc7c3ae442c"
+        },
+        {
+          "name": "clawback cb-9b7780 T-2",
+          "at": "2027-01-29T07:00:00.000Z",
+          "job": "172bab84-5554-4724-91c0-8e61abce6ea0"
+        }
+      ]
+    },
+    {
+      "kind": "trial",
+      "merchant": "Glimmerstream",
+      "item": "Glimmerstream Premium",
+      "amount": 15.99,
+      "start_date": "2026-12-21",
+      "renews_on": "2026-12-28",
+      "contact": "support@glimmerstream.example",
+      "source": "02-glimmerstream-trial.eml",
+      "currency": "USD",
+      "deadline": "2026-12-27",
+      "deadline_basis": "renews Mon, Dec 28, so cancel by the day before",
+      "action": "cancel before it renews",
+      "id": "cb-7df763",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-7df763 T-0",
+          "at": "2026-12-27T07:00:00.000Z",
+          "job": "660a3182-8065-4697-8669-2ecea3b80d32"
+        }
+      ]
+    },
+    {
+      "kind": "return",
+      "merchant": "Mossbank Home",
+      "item": "Cloudweave Duvet, Queen, Oat",
+      "amount": 129,
+      "order_id": "MB-20931",
+      "purchase_date": "2026-12-01",
+      "return_days": 30,
+      "evidence": "unused items in original packaging can be returned within 30 days of purchase.",
+      "contact": "care@mossbank.example",
+      "source": "03-mossbank-order.eml",
+      "currency": "USD",
+      "deadline": "2026-12-31",
+      "deadline_basis": "30-day return window from Tue, Dec 1 (the merchant says: \"unused items in original packaging can be returned within 30 days of purchase.\")",
+      "action": "return it",
+      "id": "cb-76626f",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-76626f T-2",
+          "at": "2026-12-29T07:00:00.000Z",
+          "job": "d36937c5-dc2a-40b8-855d-c9f28b4bc3eb"
+        },
+        {
+          "name": "clawback cb-76626f T-0",
+          "at": "2026-12-31T07:00:00.000Z",
+          "job": "7f73c10e-f965-4aa6-b192-902ab01f1efd"
+        }
+      ]
+    },
+    {
+      "kind": "return",
+      "merchant": "Copperkettle Kitchen",
+      "item": "Barista Pro Espresso Machine",
+      "amount": 349,
+      "order_id": "CK-77102",
+      "purchase_date": "2026-12-15",
+      "return_days": 15,
+      "evidence": "Return policy: 15 days from purchase, unused, in the original box.",
+      "contact": "help@copperkettle.example",
+      "source": "04-copperkettle-order.eml",
+      "currency": "USD",
+      "deadline": "2026-12-30",
+      "deadline_basis": "15-day return window from Tue, Dec 15 (the merchant says: \"Return policy: 15 days from purchase, unused, in the original box.\")",
+      "action": "return it",
+      "id": "cb-0c2b6d",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-0c2b6d T-2",
+          "at": "2026-12-28T07:00:00.000Z",
+          "job": "224430e8-1e88-4e75-a7d3-16c60be7322b"
+        },
+        {
+          "name": "clawback cb-0c2b6d T-0",
+          "at": "2026-12-30T07:00:00.000Z",
+          "job": "5ad1026f-eb18-4c33-986e-4e41676071c3"
+        }
+      ]
+    },
+    {
+      "kind": "price_adjust",
+      "merchant": "Copperkettle Kitchen",
+      "item": "Barista Pro Espresso Machine",
+      "amount": 349,
+      "order_id": "CK-77102",
+      "purchase_date": "2026-12-15",
+      "evidence": "Price protection: if we lower the price within 14 days of your purchase, we'll refund the difference.",
+      "contact": "help@copperkettle.example",
+      "source": "05-copperkettle-sale.eml",
+      "current_price": 299,
+      "potential": 50,
+      "currency": "USD",
+      "deadline": "2026-12-29",
+      "deadline_basis": "14-day price-adjustment window from Tue, Dec 15 (known policy: demo policy (fictional merchant))",
+      "action": "claim the price adjustment",
+      "id": "cb-ced39f",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-ced39f T-2",
+          "at": "2026-12-27T07:00:00.000Z",
+          "job": "28b5d95f-fcff-4023-997d-3b84b1d343a1"
+        },
+        {
+          "name": "clawback cb-ced39f T-0",
+          "at": "2026-12-29T07:00:00.000Z",
+          "job": "0dc259df-77c3-42c6-88d4-1e4d5f1091f8"
+        }
+      ]
+    },
+    {
+      "kind": "rebate",
+      "merchant": "Voltbasket",
+      "item": "Nestwise Smart Thermostat",
+      "amount": 50,
+      "order_id": "VB-31877",
+      "deadline": "2027-01-15",
+      "evidence": "Submissions must be postmarked by Jan 15, 2027.",
+      "contact": "deals@voltbasket.example",
+      "source": "07-voltbasket-rebate.eml",
+      "currency": "USD",
+      "deadline_basis": "the merchant says: \"Submissions must be postmarked by Jan 15, 2027.\"",
+      "action": "submit the rebate",
+      "id": "cb-0aaf07",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-0aaf07 T-7",
+          "at": "2027-01-08T07:00:00.000Z",
+          "job": "349a0faa-2857-433a-98db-bd0151a6a3c4"
+        },
+        {
+          "name": "clawback cb-0aaf07 T-2",
+          "at": "2027-01-13T07:00:00.000Z",
+          "job": "52ec0e69-dd08-4e86-93dd-672b540811aa"
+        },
+        {
+          "name": "clawback cb-0aaf07 T-0",
+          "at": "2027-01-15T07:00:00.000Z",
+          "job": "c25c7072-aac6-4d8f-817b-d9009f5b1cc4"
+        }
+      ]
+    },
+    {
+      "kind": "refund_pending",
+      "merchant": "Parcelwick",
+      "item": "Fleece-lined Slippers (size 9)",
+      "amount": 64,
+      "deadline": "2026-12-26",
+      "evidence": "Your refund of $64.00 is being processed and should reach your original payment method within 7 business days (by Dec 26, 2026).",
+      "contact": "returns@parcelwick.example",
+      "source": "08-parcelwick-refund.eml",
+      "currency": "USD",
+      "deadline_basis": "the merchant says: \"Your refund of $64.00 is being processed and should reach your original payment method within 7 business days (by Dec 26, 2026).\"",
+      "action": "chase the refund",
+      "id": "cb-7eab59",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": []
+    },
+    {
+      "kind": "trial",
+      "merchant": "Pacewell",
+      "item": "Pacewell Plus",
+      "amount": 79.99,
+      "start_date": "2026-12-25",
+      "renews_on": "2027-01-08",
+      "contact": "team@pacewell.example",
+      "source": "09-pacewell-trial.eml",
+      "currency": "USD",
+      "deadline": "2027-01-07",
+      "deadline_basis": "renews Fri, Jan 8, so cancel by the day before",
+      "action": "cancel before it renews",
+      "id": "cb-1ae9dc",
+      "status": "open",
+      "added_at": "2026-12-27",
+      "reminders": [
+        {
+          "name": "clawback cb-1ae9dc T-7",
+          "at": "2026-12-31T07:00:00.000Z",
+          "job": "a52b1aa2-041f-4e1f-8c1e-d3d821077af8"
+        },
+        {
+          "name": "clawback cb-1ae9dc T-2",
+          "at": "2027-01-05T07:00:00.000Z",
+          "job": "3db086a0-5738-4f19-ba5f-96b9c193a721"
+        },
+        {
+          "name": "clawback cb-1ae9dc T-0",
+          "at": "2027-01-07T07:00:00.000Z",
+          "job": "064211a5-f9e1-439a-989c-20abca47e748"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-27",
+      "id": "cb-9b7780",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-7df763",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-76626f",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-0c2b6d",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-ced39f",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-0aaf07",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-7eab59",
+      "type": "added"
+    },
+    {
+      "at": "2026-12-27",
+      "id": "cb-1ae9dc",
+      "type": "added"
+    }
+  ],
+  "scan_dir": "<sandbox>/ws-clawback/inbox"
+}

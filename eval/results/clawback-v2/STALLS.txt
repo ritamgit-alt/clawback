@@ -1,0 +1,2 @@
+clawback-2 attempt 1 (eval-clawback-2-1-14068): blocked on ask_user tool (Quillfeather window, options 30/14/60/90) at 10:44; killed at 10:54 so the runner retries
+eval-clawback-3-1-30705: blocked on ask_user ("question":"I found an order from Quillfeather Outfitters for the Harbor Wool Overcoat ($240.00), but the confirmation email doesn't state the return window length. How many days do you have to return items there?") for 64s; stopped at 10:59:52 so the runner retries

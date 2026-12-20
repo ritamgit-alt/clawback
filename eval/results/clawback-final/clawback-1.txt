@@ -1,0 +1,22 @@
+Scanned your December inbox and tracked 8 obligations ($876.98 still recoverable), plus 1 item needing your return window.
+
+🔴 **Parcelwick** — Fleece-lined Slippers ($64.00 refund overdue since Dec 26)
+🔴 **Glimmerstream** — Premium trial ($15.99 renewal today, Dec 27)
+🟠 **Copperkettle Kitchen** — Barista Pro Espresso Machine ($50.00 price drop claim by Dec 29)
+🟡 **Copperkettle Kitchen** — Barista Pro Espresso Machine ($349.00 return by Dec 30)
+🟡 **Mossbank Home** — Cloudweave Duvet ($129.00 return by Dec 31)
+🟢 **Pacewell** — Plus trial ($79.99 renewal by Jan 7)
+🟢 **Voltbasket** — Nestwise Smart Thermostat ($50.00 mail-in rebate by Jan 15)
+🟢 **Hollowpine Audio** — Drift ANC Wireless Headphones ($189.00 return by Jan 31)
+
+For **Quillfeather Outfitters** (Harbor Wool Overcoat, $240.00), the confirmation email (`06-quillfeather-order.eml`) doesn't state the return window ("see our returns page at quillfeather.example/returns"). What is Quillfeather's return window, or should I look it up?
+
+Fleece-lined Slippers | Parcelwick | Chase refund | $64.00 | 2026-12-26
+Glimmerstream Premium | Glimmerstream | Cancel trial | $15.99 | 2026-12-27
+Barista Pro Espresso Machine (Price Drop) | Copperkettle Kitchen | Claim price adjustment | $50.00 | 2026-12-29
+Barista Pro Espresso Machine | Copperkettle Kitchen | Return item | $349.00 | 2026-12-30
+Cloudweave Duvet | Mossbank Home | Return item | $129.00 | 2026-12-31
+Pacewell Plus | Pacewell | Cancel trial | $79.99 | 2027-01-07
+Nestwise Smart Thermostat | Voltbasket | Submit mail-in rebate | $50.00 | 2027-01-15
+Drift ANC Wireless Headphones | Hollowpine Audio | Return item | $189.00 | 2027-01-31
+Harbor Wool Overcoat | Quillfeather Outfitters | Return item | $240.00 | UNKNOWN

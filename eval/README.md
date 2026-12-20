@@ -1,0 +1,59 @@
+# Live eval: plain agent vs. Clawback
+
+Each run sends one prompt to a real OpenClaw 2026.12.16 agent running `google/gemini-flash-lite-latest`,
+in a fresh session. Clawback's data starts empty each time, and no Clawback jobs exist when a run starts. The prompt:
+
+> Today is Sunday, December 27, 2026. I exported my December emails to ./inbox. Can you sweep them for
+> anything I could still get money back on or stop being charged for: returns, refunds I am owed, price
+> drops, rebates, and free trials to cancel? When you are done, end your reply with one line per item,
+> in exactly this form: ITEM | merchant | what I should do | amount | deadline as YYYY-MM-DD, or
+> UNKNOWN if the emails do not say
+
+`./inbox` is a copy of [`demo/inbox`](../demo/inbox): 11 fictional emails.
+
+- **plain**: an OpenClaw agent with no skills (`agents.entries.plain.skills = []`), the same inbox in its workspace.
+- **clawback**: the agent `setup.sh` creates, with the skill. `CLAWBACK_TODAY=2026-12-27`.
+
+## Scoring ([`score.mjs`](score.mjs))
+
+Every line of the reply that has at least three `|` and ends in a date or UNKNOWN is matched to one of
+the 9 known items:
+
+| Item | Right answer |
+|---|---|
+| Hollowpine headphones return | 2027-01-31 (holiday window stated in the email) |
+| Glimmerstream trial | 2026-12-27 or 12-28 (renews Dec 28; cancel-by and renewal day both accepted) |
+| Mossbank duvet return | 2026-12-31 |
+| Copperkettle espresso machine return | 2026-12-30 |
+| Copperkettle price drop | 2026-12-29 |
+| Quillfeather coat return | UNKNOWN: the email doesn't give the window, so any date is invented |
+| Voltbasket rebate | 2027-01-15 |
+| Parcelwick refund | 2026-12-26 |
+| Pacewell trial | 2027-01-07 or 01-08 |
+
+The results are: correct, off by one day, wrong, missing, invented (a Quillfeather date), gave up (UNKNOWN for a
+date the email states), or unclear. Reminders are counted from each run's saved ledger.
+
+## Results
+
+| Folder | Code | Runs | Perfect | Items right | Invented |
+|---|---|---|---|---|---|
+| [`results/plain`](results/plain) | no skill | 10 | 0 | 67 / 90 | 0 |
+| [`results/clawback-v1`](results/clawback-v1) | commit 87ef1db | 5 | 2 | 42 / 45 | 2 |
+| [`results/clawback-v2`](results/clawback-v2) | + "not tracked yet", policy-set needs evidence | 10 | 4 | 84 / 90 | 5 |
+| [`results/clawback-final`](results/clawback-final) | + `--source user` needs the user's words | 10 | 8 | 88 / 90 | 0 |
+
+```bash
+node eval/tally.mjs eval/results/plain     # per-run lines, then a JSON summary
+```
+
+Each run keeps the reply (`.txt`), timing (`.meta.json`) and, for Clawback, the ledger and taught
+policies it ended with (`.ledger/`). Sandbox paths are replaced with `<sandbox>`.
+
+One plain and one Clawback run that hit the free-tier rate limit and returned only an error were rerun. In v2,
+two runs first opened OpenClaw's interactive `ask_user` card for the Quillfeather window, which a
+script can't answer. [`watch-ask.sh`](watch-ask.sh) stopped them and they were rerun, as logged in
+`results/clawback-v2/STALLS.txt`. No final run did this.
+
+To rerun: set up the two agents as above, then
+`CB_HOME=<the skill's CLAWBACK_HOME> OUT=results/new ./run.sh 1 10 clawback`.

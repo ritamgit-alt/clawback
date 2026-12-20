@@ -9,7 +9,7 @@ step() { printf '\n\033[1m▶ %s\033[0m\n' "$*"; }
 
 step "scan demo/inbox (pre-filter)"; cb scan demo/inbox | node -e 'const d=JSON.parse(require("fs").readFileSync(0));console.log(`${d.scanned} emails, ${d.candidates} candidates, ${d.ignored_as_noise} noise`);for(const r of d.results)console.log(" ",r.file.padEnd(28),r.looks_like.join(","),r.amounts.join(" "))'
 step "add what the agent extracted"; cb add --file demo/items.json; echo "exit code: $?"
-step "teach the unknown policy, add again"; cb policy-set "Quillfeather Outfitters" --days 45 --source "quillfeather.example/returns (demo)"
+step "teach the unknown policy, add again"; cb policy-set "Quillfeather Outfitters" --days 45 --source user --user-said "Quillfeather gives you 45 days"
 cb add --data '{"kind":"return","merchant":"Quillfeather Outfitters","item":"Harbor Wool Overcoat","amount":240,"order_id":"QF-5560","purchase_date":"2026-12-20","source":"06-quillfeather-order.eml"}'
 step "digest"; cb digest
 step "reminders (dry run)"; cb schedule --all --dry-run | head -3; cb setup --dry-run --tz America/Los_Angeles

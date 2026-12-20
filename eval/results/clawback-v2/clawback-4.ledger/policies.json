@@ -1,0 +1,17 @@
+{
+  "merchants": [
+    {
+      "name": "Copperkettle Kitchen",
+      "price_adjust_days": 14,
+      "source": "04-copperkettle-order.eml",
+      "evidence": "Price protection: if we lower the price within 14 days of your purchase, we'll refund the difference.",
+      "learned_at": "2026-12-27"
+    },
+    {
+      "name": "Quillfeather Outfitters",
+      "return_days": 30,
+      "source": "user",
+      "learned_at": "2026-12-27"
+    }
+  ]
+}

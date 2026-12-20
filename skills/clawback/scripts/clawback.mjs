@@ -183,14 +183,14 @@ const squash = (t) => String(t).toLowerCase().replace(/[\u2018\u2019]/g, "'").re
 // words. This is what stops a model from filling in "30 days" when it couldn't find the real policy.
 // If the source email is on disk (as the scan found it), the words must actually be in it.
 function checkEvidence(it, field, scanDir) {
-  const ask = `ask the user, or look it up and run: policy-set "${it.merchant}" ${it.kind === 'price_adjust' ? '--price-adjust-days' : '--days'} N --source <url>`;
+  const ask = `ask the user in your reply, or find the store's policy page and run: policy-set "${it.merchant}" ${it.kind === 'price_adjust' ? '--price-adjust-days' : '--days'} N --source <url> --evidence "<the page's words>"`;
   if (!it.evidence)
     throw new CbError('EVIDENCE_NEEDED', `You gave ${field} for ${it.merchant} without "evidence": the exact words from the email or receipt that state it. If the document doesn't state it, don't guess: drop ${field} and ${ask}.`, 3);
   // The quote has to state the number it backs: "30" for a 30-day window, the day for a date.
   const days = it.kind === 'price_adjust' ? it.price_adjust_days : it.return_days;
   const number = it.deadline ? String(Number(String(parseDate(it.deadline, 'deadline')).slice(8))) : days != null ? String(Number(days)) : undefined;
   if (number && !new RegExp(`(^|\\D)0?${number}(\\D|$)`).test(String(it.evidence)))
-    throw new CbError('EVIDENCE_NOT_FOUND', `The evidence for ${it.merchant} doesn't state ${it.deadline ? `the date (${pretty(parseDate(it.deadline, 'deadline'))})` : `${number} days`}. Quote the words that do. If the user told you the policy, run policy-set "${it.merchant}" ${it.kind === 'price_adjust' ? '--price-adjust-days' : '--days'} N --source "user" instead.`, 3);
+    throw new CbError('EVIDENCE_NOT_FOUND', `The evidence for ${it.merchant} doesn't state ${it.deadline ? `the date (${pretty(parseDate(it.deadline, 'deadline'))})` : `${number} days`}. Quote the words that do, or if the email doesn't state it, drop it and ${ask}.`, 3);
   const file = [it.source, scanDir && it.source && path.join(scanDir, path.basename(it.source))].find((f) => f && /\.(eml|txt|html?|md)$/i.test(f) && fs.existsSync(f));
   if (!file) return;
   const text = squash(fs.readFileSync(file, 'utf8'));
@@ -208,12 +208,16 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
   if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant' };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);
-  const cite = policy ? ` (${policy.origin === 'taught' ? 'policy you taught me' : 'known policy'}${policy.source ? `: ${policy.source}` : ''})` : '';
+  const cite = !policy ? ''
+    : policy.origin !== 'taught' ? ` (known policy${policy.source ? `: ${policy.source}` : ''})`
+    : policy.evidence ? ` (the store's policy says: "${policy.evidence}"${policy.source ? `, ${policy.source}` : ''})`
+    : /^user\b/i.test(policy.source ?? '') ? ` (you told me${policy.user_said ? `: "${policy.user_said}"` : ''})`
+    : ` (policy you taught me${policy.source ? `: ${policy.source}` : ''})`;
 
   switch (it.kind) {
     case 'return': {
       const days = it.return_days ?? policy?.return_days;
-      if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s return window. Ask the user or look it up, then run: policy-set "${it.merchant}" --days N --source <url>`, 3);
+      if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s return window. Don't guess and don't set it yourself: list it as UNKNOWN and ask the user in your reply, or find the store's own policy page and run: policy-set "${it.merchant}" --days N --source <url> --evidence "<the page's words>".`, 3);
       let deadline = addDays(purchase, Number(days));
       let basis = `${days}-day return window from ${pretty(purchase)}${it.return_days != null ? ` (${says})` : cite}`;
       // Bought inside the holiday range? Then the holiday date is the deadline, as the policy says,
@@ -234,7 +238,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
     }
     case 'price_adjust': {
       const days = it.price_adjust_days ?? policy?.price_adjust_days;
-      if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s price-adjustment window. Ask the user or look it up, then run: policy-set "${it.merchant}" --price-adjust-days N --source <url>`, 3);
+      if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s price-adjustment window. Don't guess and don't set it yourself: list it as UNKNOWN and ask the user in your reply, or find the store's own policy page and run: policy-set "${it.merchant}" --price-adjust-days N --source <url> --evidence "<the page's words>".`, 3);
       return { deadline: addDays(purchase, Number(days)), basis: `${days}-day price-adjustment window from ${pretty(purchase)}${it.price_adjust_days != null ? ` (${says})` : cite}` };
     }
     case 'warranty': {
@@ -400,9 +404,14 @@ function cmdAdd(args) {
   }
   refresh(ledger, now);
   saveLedger(ledger);
-  if (args.json) return print({ added: out.map((o) => ({ ...o.item, created: o.created })), errors });
+  const gaps = untracked(ledger).filter((h) => !errors.some((e) => e.merchant && norm(e.merchant) === norm(h.merchant)));
+  if (args.json) return print({ added: out.map((o) => ({ ...o.item, created: o.created })), errors, not_tracked: gaps });
   for (const o of out) print(`${o.created ? 'Added' : 'Updated'} ${line(o.item, now)}\n  why: ${o.item.deadline_basis}`);
   for (const e of errors) print(`NEEDS INPUT [${e.code}] ${e.merchant ?? ''}${e.item ? ` — ${e.item}` : ''}: ${e.message}`);
+  if (gaps.length) {
+    print(`NOT TRACKED YET: the last scan found ${gaps.length === 1 ? 'this' : 'these'}, and nothing covers ${gaps.length === 1 ? 'it' : 'them'}. Add ${gaps.length === 1 ? 'it' : 'each one'}, or if the user says it doesn't matter, run ignore <file>.`);
+    for (const h of gaps) print(`• ${untrackedLine(h)}`);
+  }
   // Exit 3 whenever the user has to supply something, even if other items in the batch were saved.
   if (errors.some((e) => /^(POLICY_UNKNOWN|EVIDENCE_)/.test(e.code))) process.exitCode = 3;
   else if (errors.length) process.exitCode = out.length ? 0 : 2;
@@ -454,7 +463,12 @@ export function digest(ledger, now = today(), { within = 14 } = {}) {
   section('🟠 NEXT 2 DAYS', groups.soon);
   section('🟡 THIS WEEK', groups.week);
   section(`🟢 LATER`, groups.later.filter((i) => daysBetween(now, i.deadline) <= within), 3);
-  if (!open.length) out.push('', 'Nothing open. Every deadline is handled. ✨');
+  const gaps = untracked(ledger);
+  if (gaps.length) {
+    out.push('', '📥 FOUND IN YOUR INBOX, NOT TRACKED YET');
+    for (const h of gaps) out.push(`• ${untrackedLine(h)}`);
+  }
+  if (!open.length) out.push('', gaps.length ? 'Nothing open yet.' : 'Nothing open. Every deadline is handled. ✨');
   return out.join('\n');
 }
 
@@ -757,9 +771,15 @@ function cmdScan(args) {
     .sort()
     .map((f) => path.join(dir, f));
   const ledger = loadLedger();
-  print(sweep(files, ledger));
-  // Remember where the emails are, so add can check quoted evidence against them.
+  const result = sweep(files, ledger);
+  print(result);
+  // Remember where the emails are, so add can check quoted evidence against them,
+  // and what was found, so add and digest can point out anything that was never tracked.
   ledger.scan_dir = path.resolve(dir);
+  ledger.last_scan = result.results.filter((h) => !h.looks_like.includes('possible_price_drop') || h.suggested_item).map((h) => ({
+    file: h.file, merchant: senderName(h.from), from: h.from, subject: h.subject, kind: primaryKind(h),
+    order_ids: h.order_ids, amount: h.suggested_item?.amount != null ? money(h.suggested_item.amount - h.suggested_item.current_price) : h.amounts[0],
+  }));
   saveLedger(ledger);
 }
 
@@ -797,6 +817,38 @@ function priceDropSuggestion(body, file, purchases) {
 // Two passes. First, emails that are obviously obligations. Second, a marketing email is
 // normally noise, but a sale from a merchant you just bought from may mean a price drop
 // you can claim back, so those come through too, tagged possible_price_drop.
+// What an email from the sweep is mainly about. Order emails mention policies too ("price protection",
+// "guarantee"), so the specific kinds win and an order receipt counts as a return.
+function primaryKind(h) {
+  if (h.looks_like.includes('possible_price_drop')) return 'price_adjust';
+  return ['trial', 'refund_pending', 'rebate', 'return'].find((k) => h.looks_like.includes(k)) ?? h.looks_like[0];
+}
+
+// Emails the last scan found that no item covers and the user hasn't ignored. Matching is by kind, so a
+// price-drop claim on order CK-1 does not count as the return of that order.
+export function untracked(ledger) {
+  const ignored = new Set(ledger.ignored ?? []);
+  return (ledger.last_scan ?? []).filter((h) => {
+    if (ignored.has(h.file)) return false;
+    const kinds = h.kind === 'return' ? ['return', 'warranty'] : [h.kind];
+    return !ledger.items.some((i) => kinds.includes(i.kind) && (
+      i.source === h.file
+      || (i.order_id && h.order_ids?.includes(i.order_id))
+      || (norm(i.merchant) && norm(h.merchant) && (norm(i.merchant).includes(norm(h.merchant)) || norm(h.merchant).includes(norm(i.merchant))))));
+  });
+}
+
+const untrackedLine = (h) => `${h.file} · ${h.merchant || h.from} · "${h.subject}" (${KINDS[h.kind]?.action ?? h.kind}${h.amount ? `, ${h.amount}` : ''})`;
+
+function cmdIgnore(args) {
+  const file = args._[0];
+  if (!file) throw new CbError('BAD_INPUT', 'Give the email file to ignore, as the scan listed it.');
+  const ledger = loadLedger();
+  ledger.ignored = [...new Set([...(ledger.ignored ?? []), path.basename(file)])];
+  saveLedger(ledger);
+  print(`Ignoring ${path.basename(file)}: it won't be listed as not tracked again.`);
+}
+
 export function sweep(files, ledger) {
   const tracked = new Set(ledger.items.map((i) => i.source).filter(Boolean));
   const hits = [];
@@ -866,6 +918,21 @@ function cmdPolicy(args) {
 function cmdPolicySet(args) {
   const name = args._.join(' ');
   if (!name) throw new CbError('BAD_INPUT', 'Give the merchant name.');
+  // A policy decides real deadlines, so it needs a real origin: the user said it, or the store's own
+  // words that state each number. A guess with a plausible URL attached is exactly what this stops.
+  // "The user said so" is only taken with the user's own words, and only once they have actually
+  // replied: the CLI can't see the chat, so a model that hasn't asked yet must not claim it.
+  const fromUser = /^user\b/i.test(String(args.source ?? ''));
+  const proof = fromUser ? args['user-said'] : args.evidence;
+  const numbers = [args.days, args['price-adjust-days'], args['warranty-months'], args['holiday-until'] && String(args['holiday-until']).slice(-2)]
+    .filter((v) => v != null && v !== true).map((v) => String(Number(v)));
+  const how = `If you don't have that yet, don't guess and don't set it: list the item as UNKNOWN and ask the user in your reply.`;
+  if (fromUser && (!proof || proof === true))
+    throw new CbError('EVIDENCE_NEEDED', `--source user needs --user-said "<the user's message, word for word>", from a reply they already sent you. ${how}`, 3);
+  if (!fromUser && (!proof || proof === true))
+    throw new CbError('EVIDENCE_NEEDED', `A policy for ${name} needs proof: --evidence "<the exact words from the store's policy page>" with --source <its url>. ${how}`, 3);
+  const missing = numbers.find((n) => !new RegExp(`(^|\\D)0?${n}(\\D|$)`).test(String(proof)));
+  if (missing) throw new CbError('EVIDENCE_NOT_FOUND', `The ${fromUser ? "user's words" : 'evidence'} for ${name} ${fromUser ? "don't" : "doesn't"} state ${missing}. Quote the words that do. ${how}`, 3);
   const file = userPoliciesPath();
   const data = readJSON(file, { merchants: [] });
   data.merchants ??= [];
@@ -876,6 +943,8 @@ function cmdPolicySet(args) {
   if (args['warranty-months'] != null) p.warranty_months = Number(args['warranty-months']);
   if (args['holiday-until']) p.holiday_window = { purchased_from: String(args['holiday-from'] ?? '11-01'), purchased_to: String(args['holiday-to'] ?? '12-31'), return_by: String(args['holiday-until']) };
   if (args.source) p.source = String(args.source);
+  const quote = String(proof).trim().replace(/^["']|["']$/g, '');
+  if (fromUser) { delete p.evidence; p.user_said = quote; } else { delete p.user_said; p.evidence = quote; }
   if (args.notes) p.notes = String(args.notes);
   if (args.alias) p.aliases = [...new Set([...(p.aliases ?? []), String(args.alias)])];
   p.learned_at = today();
@@ -960,6 +1029,7 @@ const HELP = `clawback — never miss a return window, trial cancellation or ref
 
   add --data '<json>' | --file f.json | stdin   add or update obligation(s); computes the deadline
   scan <folder>                                 pre-filter an inbox export for money-back emails
+  ignore <file>                                 stop listing a scanned email as not tracked
   digest [--within 30] [--silent]               today's chat digest (--silent: NO_REPLY if nothing open)
   list [--status open|done|missed|skipped|all]  list items      due [--within 7]   due soon
   remind <id> [--silent]                        text for a reminder (NOTHING_TO_DO, or NO_REPLY with --silent, if handled)
@@ -969,7 +1039,8 @@ const HELP = `clawback — never miss a return window, trial cancellation or ref
   setup [--time 09:00] [--tz Area/City] [--channel ... --to ...] [--agent-turn|--main] [--dry-run]   daily digest job
                       (jobs run this script with no model turn and post to the chat you last used,
                        unless --channel/--to pin one; --agent-turn makes them agent turns instead)
-  policy [merchant]   policy-set <merchant> --days N [--holiday-until 01-31] [--price-adjust-days N] [--source url]
+  policy [merchant]   policy-set <merchant> --days N [--holiday-until 01-31] [--price-adjust-days N]
+                        --source <url> --evidence "<the page's words>"  |  --source user --user-said "<their reply>"
   stats               dashboard [--out file.html]
 
 Item fields: kind (return|trial|price_adjust|rebate|refund_pending|warranty), merchant, item, amount,
@@ -982,7 +1053,7 @@ const COMMANDS = {
   add: cmdAdd, list: cmdList, due: cmdDue, digest: cmdDigest, remind: cmdRemind, draft: cmdDraft,
   done: (a) => cmdClose(a, 'done'), skip: (a) => cmdClose(a, 'skipped'),
   schedule: cmdSchedule, setup: cmdSetup, scan: cmdScan, stats: cmdStats,
-  policy: cmdPolicy, 'policy-set': cmdPolicySet, dashboard: cmdDashboard,
+  policy: cmdPolicy, 'policy-set': cmdPolicySet, dashboard: cmdDashboard, ignore: cmdIgnore,
 };
 
 export async function main(argv) {

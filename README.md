@@ -33,9 +33,9 @@ zero-dependency CLI does everything that has to be exact.
 |---|---|---|
 | `agent/` | a dedicated agent (`openclaw agents add`) with AGENTS.md, SOUL.md, IDENTITY.md and a skills allowlist | One focused persona you can bind to Telegram, so receipts forwarded from your phone land here |
 | `skills/clawback/SKILL.md` | Skill | Reads receipts (`view_image`) and emails and turns them into structured obligations: `return`, `trial`, `price_adjust`, `rebate`, `refund_pending`, `warranty` |
-| `scripts/clawback.mjs scan` | `exec` | Cheap deterministic pre-filter over an exported inbox: 11 emails → 9 candidates, noise dropped. A sale email from a store you just bought from is matched line by line against your order, so "now $299.00" on a $349 espresso machine becomes a ready **$50 price-drop claim** |
+| `scripts/clawback.mjs scan` | `exec` | Cheap deterministic pre-filter over an exported inbox: 11 emails → 9 candidates, noise dropped. A sale email from a store you just bought from is matched line by line against your order, so "now $299.00" on a $349 espresso machine becomes a ready **$50 price-drop claim**. The scan is remembered, so if the agent leaves anything out, `add` and the digest list it as **not tracked yet** |
 | `scripts/clawback.mjs add` | `exec` + state | Computes each deadline from merchant policy (holiday windows included), dedupes by order, and says **why** in plain words |
-| `policy-set` | memory | Unknown store? The agent **refuses to guess**, asks you (or looks it up and cites the page), then remembers the policy. A window the agent states itself needs the merchant's exact words as `evidence`, and the CLI checks them against the email |
+| `policy-set` | memory | Unknown store? The agent **refuses to guess**, asks you (or looks it up and cites the page), then remembers the policy. A window the agent states itself needs the merchant's exact words as `evidence`, and the CLI checks them against the email. Teaching a policy needs the same: the user's own reply (`--source user --user-said "…"`), or the policy page's own words |
 | `schedule` / `setup` | **automations** (`openclaw automations create --command-argv`) | One-shot reminders 7 days, 2 days and the morning of each deadline, plus a daily digest. They're command jobs: the Gateway runs the CLI and announces its output to your chat, with no model turn and no tokens (`--agent-turn` makes them agent turns instead) |
 | `remind --silent` | `NO_REPLY` | A reminder for something you already handled prints OpenClaw's silence token and sends nothing, and closing an item cancels its pending jobs |
 | `draft` | | The return / cancellation / price-adjustment / refund-chase email, ready to send. **You** send it: Clawback never contacts a merchant or cancels anything itself |
@@ -90,15 +90,29 @@ and `dashboard.html`. Set `CLAWBACK_TODAY=YYYY-MM-DD` to replay a date.
 ## Tests
 
 ```bash
-npm test   # node --test, 25 tests, no dependencies
+npm test   # node --test, 30 tests, no dependencies
 ```
 
 They cover deadline math (holiday windows that wrap New Year, trials, month-end warranties),
 policy lookup by alias and email domain, dedupe, missed vs. overdue, no double counting of a return
 and a price adjustment on the same product (while two products on one receipt both count), the inbox
-sweep and its price-drop match, refusing a guessed window or a quote that isn't in the email, the
+sweep and its price-drop match, flagging an email the agent found but never added, refusing a guessed window or a quote that isn't in the email, the
 exact `openclaw automations` arguments, an interrupted schedule keeping its jobs, cancelling
 reminders on close, and HTML escaping.
+
+### Live eval: plain agent vs. Clawback
+
+[`eval/`](eval/) holds 35 end-to-end runs on a real OpenClaw gateway: the same model, prompt and demo
+inbox, once with a plain agent and once with Clawback, scored against the inbox's known deadlines.
+
+| | Plain agent (10 runs) | Clawback (10 runs) |
+|---|---|---|
+| Perfect runs | 0 | 8 |
+| Items right | 67 / 90 | 88 / 90 |
+| Invented a deadline | 0 | 0 |
+| Set reminders | 0 runs | 10 runs |
+
+`node eval/tally.mjs eval/results/clawback-final` re-scores the saved replies.
 
 ## Design notes
 

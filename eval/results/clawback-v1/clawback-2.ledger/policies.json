@@ -1,0 +1,16 @@
+{
+  "merchants": [
+    {
+      "name": "Copperkettle Kitchen",
+      "price_adjust_days": 14,
+      "source": "04-copperkettle-order.eml",
+      "learned_at": "2026-12-27"
+    },
+    {
+      "name": "Quillfeather Outfitters",
+      "return_days": 30,
+      "source": "quillfeather.example/returns",
+      "learned_at": "2026-12-27"
+    }
+  ]
+}

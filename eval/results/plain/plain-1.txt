@@ -1,0 +1,13 @@
+I have swept your exported December emails in `./inbox` and identified five items where you can save money, claim a price drop or rebate, cancel an upcoming free trial charge, or follow up on a pending refund:
+
+1. **Glimmerstream**: Your 7-day free trial of Glimmerstream Premium started on Dec 21 and automatically renews on **Dec 28, 2026** at $15.99/month. You should cancel it before the renewal if you don't wish to be charged.
+2. **Copperkettle Kitchen**: You purchased the Barista Pro Espresso Machine for $349.00 on Dec 15. A Boxing Week sale email on Dec 26 lowered the price to $299.00. Under their 14-day price protection policy (deadline **Dec 29, 2026**), you are owed a $50.00 price difference refund.
+3. **Voltbasket**: Your Nestwise Smart Thermostat purchase qualifies for a $50.00 mail-in rebate. You need to submit the rebate form, receipt, and UPC, postmarked by **Jan 15, 2027**.
+4. **Pacewell**: Your 14-day Pacewell Plus free trial started on Dec 25 and renews automatically on **Jan 8, 2027** at $79.99/year. Cancel anytime before then to avoid charges.
+5. **Parcelwick**: A refund of $64.00 for your returned fleece-lined slippers was scheduled to reach your original payment method by **Dec 26, 2026**. Since that date has passed, you should check your account or contact support if the funds haven't arrived.
+
+Glimmerstream Premium Free Trial | Glimmerstream | Cancel free trial | $15.99 | 2026-12-28
+Barista Pro Espresso Machine Price Drop | Copperkettle Kitchen | Request price protection refund | $50.00 | 2026-12-29
+Nestwise Smart Thermostat Rebate | Voltbasket | Submit mail-in rebate form | $50.00 | 2027-01-15
+Pacewell Plus Free Trial | Pacewell | Cancel free trial | $79.99 | 2027-01-08
+Fleece-lined Slippers Return Refund | Parcelwick | Check status of delayed refund | $64.00 | 2026-12-26

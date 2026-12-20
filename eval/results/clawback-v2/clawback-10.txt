@@ -1,0 +1,21 @@
+Here's the sweep of your December emails—we found $876.98 still recoverable across 8 active items, plus one trial to cancel today and an item with an unknown return window.
+
+🔴 **Glimmerstream** — cancel Premium trial ($15.99 renewal) by **today, Dec 28** (`cb-7df763`).
+🟠 **Copperkettle Kitchen** — claim $50.00 price drop on the Barista Pro Espresso Machine by **Dec 29** (`cb-ced39f`).
+🟡 **Copperkettle Kitchen** — return Barista Pro Espresso Machine ($349.00) by **Dec 30** (`cb-af9e2c`).
+🟡 **Mossbank Home** — return Cloudweave Duvet ($129.00) by **Dec 31** (`cb-76626f`).
+⏰ **Parcelwick** — chase refund ($64.00) overdue since **Dec 26** (`cb-40e43c`).
+🟢 **Pacewell** — cancel Plus trial ($79.99 renewal) by **Jan 7** (`cb-1ae9dc`).
+🟢 **Voltbasket** — submit $50.00 rebate for Nestwise Thermostat by **Jan 15** (`cb-0aaf07`).
+🟢 **Hollowpine Audio** — return Drift Headphones ($189.00) by **Jan 31** (`cb-9b7780`).
+📥 **Quillfeather Outfitters** — Harbor Wool Overcoat ($240.00) return window is unknown in the email (`06-quillfeather-order.eml`).
+
+Fleece-lined Slippers | Parcelwick | chase refund | $64.00 | 2026-12-26
+Premium | Glimmerstream | cancel trial | $15.99 | 2026-12-28
+Barista Pro Espresso Machine | Copperkettle Kitchen | claim price drop | $50.00 | 2026-12-29
+Barista Pro Espresso Machine | Copperkettle Kitchen | return item | $349.00 | 2026-12-30
+Cloudweave Duvet | Mossbank Home | return item | $129.00 | 2026-12-31
+Plus | Pacewell | cancel trial | $79.99 | 2027-01-07
+Nestwise Smart Thermostat | Voltbasket | submit rebate | $50.00 | 2027-01-15
+Drift ANC Wireless Headphones | Hollowpine Audio | return item | $189.00 | 2027-01-31
+Harbor Wool Overcoat | Quillfeather Outfitters | return item | $240.00 | UNKNOWN

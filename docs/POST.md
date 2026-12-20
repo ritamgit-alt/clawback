@@ -1,5 +1,5 @@
 ---
-title: "A fake December inbox hid $1,116.98 in money-back deadlines. My OpenClaw agent caught every one."
+title: "A fake December inbox hid $1,116.98 in money-back deadlines. A plain AI agent missed $349 of it, 10 times out of 10."
 published: false
 tags: openclawchallenge, devchallenge, ai, productivity
 cover_image: <upload docs/dashboard.png here>
@@ -7,6 +7,7 @@ cover_image: <upload docs/dashboard.png here>
 
 <!-- Start from the "Submission Template" button on https://dev.to/challenges/openclaw-2026-12-16 and paste these sections into it.
 Other title options:
+  - "A fake December inbox hid $1,116.98 in money-back deadlines. My OpenClaw agent caught them in 8 of 10 runs."
   - "Clawback: an OpenClaw agent that remembers every return window, free trial and rebate for you"
   - "Clawback: an OpenClaw elf that gets your holiday money back before the deadline does"
 Another Round 2 entry is called "ClawBack" (about backups), so keep "money back" or "deadline" in the title. -->
@@ -73,7 +74,7 @@ What OpenClaw does at each step:
    $50 back, order CK-77102, inside Copperkettle's 14-day price protection.
 2. **It refuses to guess, and the code enforces it.** If a store's policy is unknown, the CLI exits with
    code 3 and the agent asks you (or looks it up and cites the page). Then `policy-set` remembers it
-   for next time. A return window the agent passes in itself must come with `evidence`, the
+   for next time, and it too wants proof: you said it, or the policy page's own words. A return window the agent passes in itself must come with `evidence`, the
    merchant's exact words, and the CLI checks those words are really in the scanned email. Every
    deadline carries its reason: *the merchant says: "Holiday gifts bought Nov 1 – Dec 31 can be
    returned until January 31."*
@@ -146,10 +147,61 @@ the problems that mattered:
 4. **A placeholder that never got filled in.** OpenClaw doesn't fill in the skill's `{baseDir}` when
    Code Mode reads a skill, so the model guessed the script's path wrong and searched the disk for 20
    tool calls. `setup.sh` now passes the exact path in `CLAWBACK_CLI`.
+5. **It dropped an item it had found.** One Copperkettle email means two things: a $349 return and a
+   $50 price drop. In one run the agent added the price drop and silently skipped the return. Now
+   `scan` remembers what it found, and `add` and the digest list anything that nothing tracks yet, so
+   the model adds it, asks you, or you tell it to ignore that email.
+6. **It found ways around fix 3, twice.** Two runs taught Clawback a 30-day Quillfeather window with
+   `policy-set`, citing only a link to the store's returns page. So I made `policy-set` demand the
+   page's own words. In the next 10 runs, 5 claimed instead that *the user* had said 30 (or 45) days,
+   in a one-shot test where nobody had said anything. My own error message had offered that path
+   ("`--source user` if the user said it"). Now no error offers it, the skill says an unknown policy
+   is a normal outcome (list it as UNKNOWN and ask), and `--source user` needs the user's reply,
+   quoted, with the number in it. The deadline then cites that quote, so a made-up one stands out.
 
-Each fix has a test (25 in all, no dependencies).
+Each fix has a test (30 in all, no dependencies).
 
 ![Clawback dashboard](<upload docs/dashboard.png>)
+
+## Does it beat a plain agent? I measured it
+
+Same model (`gemini-flash-lite-latest`), same OpenClaw 2026.12.16 gateway, same 11-email demo inbox,
+same prompt, and a fresh session every run. The only difference: the plain agent has no skills, and
+the Clawback agent has this one. The prompt asks for a sweep and ends with one line per item:
+merchant, what to do, amount, and the deadline, or UNKNOWN if the emails don't say.
+
+Nine items have a known right answer. Eight have a deadline you can work out from the emails. The
+ninth, the Quillfeather coat, has no return window in its email, so the right answer is UNKNOWN (or a
+question), not a date. An item counts only if it's listed with the right deadline.
+
+| | Plain agent | Clawback at the start (v1) | After fix 5 and the first try at 6 (v2) | Clawback now |
+|---|---|---|---|---|
+| Runs | 10 | 5 | 10 | 10 |
+| Perfect runs (all 9 right) | 0 | 2 | 4 | **8** |
+| Items right | 67 / 90 | 42 / 45 | 84 / 90 | **88 / 90** |
+| Items missed | 22 | 1 | 1 | **0** |
+| Invented a Quillfeather date | 0 | 2 | 5 | **0** |
+| Wrong date, or UNKNOWN when the email says | 1 | 0 | 0 | 2 |
+| Found the $349 Copperkettle return | 0 / 10 | 4 / 5 | 10 / 10 | **10 / 10** |
+| Runs that set reminders | 0 / 10 | 5 / 5 | 9 / 10 | **10 / 10** |
+| Median time per run | 29 s | 78 s | 102 s | 56 s |
+
+What I take from it:
+
+- The plain agent never got a date wrong when it listed something, and never made one up. Its problem
+  is what it leaves out. It missed the $349 Copperkettle return in all 10 runs (one order email that
+  means a return *and* a price drop), skipped the Parcelwick refund 6 times, and set no reminders,
+  because it has nothing to set them with.
+- Clawback's two errors in its last 10 runs: once it tracked the Parcelwick refund with a "chase after
+  14 days" date instead of the date the email gives, and once it left the price drop as UNKNOWN.
+- Fix 6 made things worse before it made them better (the v2 column). I kept that column because it's
+  the most useful thing this test taught me.
+
+The fine print: it's my inbox, my scorer, one small model, and 35 runs. In v2, two runs first stopped
+to ask for the Quillfeather window with OpenClaw's interactive question card, which a script can't
+answer; I reran those, and `STALLS.txt` logs them. Two other runs that hit the free-tier rate limit
+and returned only an error were rerun too. Every reply, every ledger and the scorer are in
+[`eval/`](https://github.com/ritamgit-alt/clawback/tree/main/eval).
 
 ## Track
 
@@ -166,7 +218,7 @@ Repo: https://github.com/ritamgit-alt/clawback (MIT)
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 25 tests, no dependencies
+npm test                      # 30 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
 demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```

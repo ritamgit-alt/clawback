@@ -1,0 +1,10 @@
+{
+  "merchants": [
+    {
+      "name": "Quillfeather Outfitters",
+      "return_days": 45,
+      "source": "user",
+      "learned_at": "2026-12-27"
+    }
+  ]
+}

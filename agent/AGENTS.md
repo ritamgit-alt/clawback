@@ -27,7 +27,8 @@ return await sh(`${CB} digest`);
 Never kill a running Clawback command: `schedule` can take up to a minute.
 
 Typical flows (the skill has the details):
-- Emails to sweep: `scan <folder>` → one `add` with the real items (stdin JSON) → `schedule --all` → `digest`.
+- Emails to sweep: `scan <folder>` → one `add` with the real items (stdin JSON) → if it prints
+  `NOT TRACKED YET`, `add` those too → `schedule --all` → `digest`.
 - A receipt photo: `view_image` → `add` → `schedule --all`.
 - "Draft it": `draft <id>`. "Done" / "returned it": `done <id>`. "What's due?": `digest`.
 

@@ -187,6 +187,33 @@ test('sweep turns a sale email into a ready price-drop item matched to the purch
   assert.equal(item.deadline, '2026-12-29');
 });
 
+test('CLI: an email the scan found but the agent never added is pointed out, by kind', () => {
+  run(['scan', INBOX]);
+  const items = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/items.json'), 'utf8'))
+    .filter((i) => !(i.kind === 'return' && i.merchant === 'Copperkettle Kitchen')); // the drop seen in a live run
+  const add = run(['add'], JSON.stringify(items));
+  // The $50 price drop on the same order must not count as the $349 return.
+  assert.match(add.stdout, /NOT TRACKED YET[\s\S]*04-copperkettle-order\.eml · Copperkettle Kitchen .*return it, \$349\.00/);
+  assert.doesNotMatch(add.stdout, /• 06-quillfeather/, 'an item that already got NEEDS INPUT is not listed twice');
+  assert.match(run(['digest']).stdout, /📥 FOUND IN YOUR INBOX, NOT TRACKED YET\n• 04-copperkettle[^\n]*\n• 06-quillfeather/);
+
+  // Add the dropped return: the gap closes.
+  run(['add'], JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'demo/items.json'), 'utf8')).filter((i) => i.kind === 'return' && i.merchant === 'Copperkettle Kitchen')));
+  assert.doesNotMatch(run(['digest']).stdout, /04-copperkettle/);
+  assert.match(run(['ignore', '06-quillfeather-order.eml']).stdout, /Ignoring 06-quillfeather-order\.eml/);
+  assert.doesNotMatch(run(['digest']).stdout, /NOT TRACKED/);
+});
+
+test('CLI: a sale email that matches nothing you bought is not nagged about', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-inbox-'));
+  fs.copyFileSync(path.join(INBOX, '03-mossbank-order.eml'), path.join(dir, '03-mossbank-order.eml'));
+  fs.writeFileSync(path.join(dir, 'promo.eml'), 'From: Mossbank Home <news@mossbank.example>\nSubject: Winter sale\nDate: Sat, 26 Dec 2026 06:00:00 -0800\n\nWool throw now $49.00\n');
+  const scan = JSON.parse(run(['scan', dir]).stdout);
+  assert.ok(scan.results.some((r) => r.file === 'promo.eml'), 'the sweep still shows it to the agent');
+  run(['add'], JSON.stringify({ kind: 'return', merchant: 'Mossbank Home', item: 'Cloudweave Duvet', amount: 129, order_id: 'MB-20931', purchase_date: '2026-12-01', source: '03-mossbank-order.eml' }));
+  assert.doesNotMatch(run(['digest']).stdout, /NOT TRACKED/);
+});
+
 test('CLI: unknown policy exits 3 but still saves the rest of the batch', () => {
   const r = run(['add'], JSON.stringify([
     { kind: 'return', merchant: 'Nowhere Co', amount: 10, purchase_date: '2026-12-20' },
@@ -198,11 +225,38 @@ test('CLI: unknown policy exits 3 but still saves the rest of the batch', () => 
   assert.equal(list.length, 1);
 });
 
-test('CLI: taught policy is used next time', () => {
-  run(['policy-set', 'Nowhere Co', '--days', '60', '--source', 'https://nowhere.example/returns']);
+test('CLI: taught policy is used next time, citing the store\'s words', () => {
+  run(['policy-set', 'Nowhere Co', '--days', '60', '--source', 'https://nowhere.example/returns', '--evidence', 'Returns accepted within 60 days.']);
   const r = run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Nowhere Co', purchase_date: '2026-12-20', amount: 10 })]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /policy you taught me: https:\/\/nowhere\.example\/returns/);
+  assert.match(r.stdout, /the store's policy says: "Returns accepted within 60 days\.", https:\/\/nowhere\.example\/returns/);
+});
+
+test('CLI: policy-set refuses a guessed window, even with a plausible link', () => {
+  // Seen in a live run: the model "taught" 30 days with the email's returns-page link as the source.
+  const guess = run(['policy-set', 'Quillfeather Outfitters', '--days', '30', '--source', 'quillfeather.example/returns']);
+  assert.equal(guess.status, 3);
+  assert.match(guess.stderr, /EVIDENCE_NEEDED/);
+  const offTopic = run(['policy-set', 'Quillfeather Outfitters', '--days', '30', '--source', 'quillfeather.example/returns', '--evidence', 'See our returns page.']);
+  assert.equal(offTopic.status, 3);
+  assert.match(offTopic.stderr, /EVIDENCE_NOT_FOUND.*doesn't state 30/);
+  assert.equal(run(['policy', 'Quillfeather Outfitters']).stdout.includes('30'), false, 'nothing was saved');
+
+  // Also seen live: once a link wasn't enough, the model claimed the user had said 30 days, in a
+  // one-shot sweep where nobody had. "The user said" needs the user's words, with the number in them.
+  const claimed = run(['policy-set', 'Quillfeather Outfitters', '--days', '30', '--source', 'user']);
+  assert.equal(claimed.status, 3);
+  assert.match(claimed.stderr, /EVIDENCE_NEEDED.*--user-said.*list the item as UNKNOWN/);
+  const wrongNumber = run(['policy-set', 'Quillfeather Outfitters', '--days', '30', '--source', 'user', '--user-said', 'I think it is a month or so']);
+  assert.equal(wrongNumber.status, 3);
+  assert.match(wrongNumber.stderr, /EVIDENCE_NOT_FOUND.*user's words.*don't state 30/);
+  const unknown = run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Quillfeather Outfitters', purchase_date: '2026-12-20', amount: 240 })]);
+  assert.equal(unknown.status, 3);
+  assert.doesNotMatch(unknown.stderr, /--source "?user/, 'the error must not suggest claiming the user said it');
+
+  assert.equal(run(['policy-set', 'Quillfeather Outfitters', '--days', '45', '--source', 'user', '--user-said', "Quillfeather gives you 45 days, it's on their site"]).status, 0);
+  const r = run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Quillfeather Outfitters', purchase_date: '2026-12-20', amount: 240 })]);
+  assert.match(r.stdout, /45-day return window from Sun, Dec 20 \(you told me: "Quillfeather gives you 45 days, it's on their site"\)/);
 });
 
 test('CLI: done closes the loop, returns retire the price adjustment, totals add up', () => {
