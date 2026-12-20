@@ -59,6 +59,14 @@ In all 5 Clawback runs the agent read the scan's note on `02-lanternly-returns-u
 `EVIDENCE_STALE` never had to fire. It is the backstop for a run that quotes the old receipt anyway,
 and is tested in `npm test`.
 
+A reader then asked the stricter question: does the agent *tell* you the date moved, or pick the newer
+one silently? By that standard Clawback did worse above: none of its 5 replies mentioned Jan 31, while
+the plain agent's did in 3 of 5. So in 1.2.0 the deadline's "why" quotes both emails ("...close on
+January 10, 2027", which replaces what 01-lanternly-order.eml said on Thu, Dec 10: "...until January
+31, 2027.") and the skill says never to switch dates silently. Three more Clawback runs
+([`results/adversarial-v1.2`](results/adversarial-v1.2)): both dates right in 3 / 3, and the reply
+said the date moved in 2 / 3. The third had the note in its ledger but didn't pass it on.
+
 ## Results
 
 | Folder | Code | Runs | Perfect | Items right | Invented |
