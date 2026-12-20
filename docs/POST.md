@@ -119,6 +119,20 @@ What I take from it:
 
 The fine print: it's my inbox, my scorer, one small model, and 35 runs. In v2, two runs first stopped to ask for the Quillfeather window with OpenClaw's interactive question card, which a script can't answer; I reran those, and `STALLS.txt` logs them. Two other runs that hit the free-tier rate limit and returned only an error were rerun too. Every reply, every ledger and the scorer are in [`eval/`](https://github.com/ritamgit-alt/clawback/tree/main/eval).
 
+### A harder inbox, after a reader's question
+
+Abdullah Naseer asked in the comments what happens when the quoted words are real but stale: a forwarded copy of a receipt, or a policy that a later email overrides. Good question, and it was a real gap. So I built a four-email inbox for it: a lamp receipt promising returns until Jan 31, a later email from the store moving that to Jan 10, a forwarded copy of the old receipt, and a second order from the same store with its own 14 days. Clawback now refuses a quote that a newer email from the same store replaced (`EVIDENCE_STALE`), counts a forwarded receipt by its original date, and its scan points out an email that changes a store's terms.
+
+Then 5 more runs each, same model and prompt:
+
+| | Plain agent | Clawback |
+|---|---|---|
+| Lamp: Jan 10, listed once | 5 / 5 | 5 / 5 |
+| Lamp shade: Jan 6 | 3 / 5 | **5 / 5** |
+| Runs that set reminders | 0 / 5 | **5 / 5** |
+
+The honest read: the model on its own handles a simple two-email policy change, so the stale date wasn't where the plain agent slipped. It slipped by applying the update to the newer order it doesn't cover (once) and by leaving that order out (once). And in all 5 Clawback runs the agent read the scan's note and quoted the newer email from the start, so the stale check never had to fire. It's the backstop for a run that quotes the old receipt anyway, and `npm test` covers it.
+
 ## Track
 
 **All I Want for Clawmas.** It removes a recurring, everyday money headache that peaks right after the holidays, which is when people actually need it. It's practical: in a realistic December inbox it found $1,116.98 recoverable once I told it the one store policy it didn't know, it saves time (no spreadsheet, no calendar entries, no remembering), and it's easy to adopt (`./setup.sh`, then forward emails to a Telegram bot).
