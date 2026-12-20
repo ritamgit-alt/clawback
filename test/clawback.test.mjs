@@ -374,3 +374,24 @@ test('the scan points out an email that changes a store\'s terms for earlier ord
   const update = out.results.find((h) => h.file === '02-lanternly-returns-update.eml');
   assert.match(update.hint, /change to Lanternly Home's terms.*01-lanternly-order\.eml.*quote this email/);
 });
+
+// A store can change the deadline quietly, in a shipping email for the same order, with no "policy updated".
+test('a later email for the same order that quietly gives a new return date makes the old quote stale', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-quiet-'));
+  fs.copyFileSync(path.join(ROOT, 'eval/adversarial-inbox/01-lanternly-order.eml'), path.join(dir, '01-lanternly-order.eml'));
+  fs.writeFileSync(path.join(dir, '02-lanternly-shipped.eml'), [
+    'From: Lanternly Home <orders@lanternly.example>', 'To: you@example.com',
+    'Subject: Your Lanternly order LH-20411 has shipped', 'Date: Tue, 22 Dec 2026 08:00:00 -0800', '',
+    'Good news, your order is on its way!', '', 'Order number: LH-20411', '  Aurora Brass Floor Lamp     $189.00', '',
+    'Return by January 10, 2027 if it isn\'t right.', '', 'Lanternly Home', ''].join('\n'));
+  const l = fresh();
+  l.scan_dir = dir;
+  const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
+  assert.throws(() => cb.addItem(l, { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027', source: '01-lanternly-order.eml' }),
+    (e) => e.code === 'EVIDENCE_STALE' && /02-lanternly-shipped\.eml/.test(e.message));
+  assert.equal(cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Return by January 10, 2027', source: '02-lanternly-shipped.eml' }).item.deadline, '2027-01-10');
+  // "Start a return at help@…" is not a deadline, so it doesn't make anything stale.
+  fs.writeFileSync(path.join(dir, '02-lanternly-shipped.eml'), fs.readFileSync(path.join(dir, '02-lanternly-shipped.eml'), 'utf8').replace(/Return by .*/, 'Start a return at help@lanternly.example.'));
+  assert.equal(cb.addItem(fresh(), { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027', source: path.join(dir, '01-lanternly-order.eml') }).item.deadline, '2027-01-31');
+  fs.rmSync(dir, { recursive: true });
+});

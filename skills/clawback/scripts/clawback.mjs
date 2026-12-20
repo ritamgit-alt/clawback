@@ -209,7 +209,7 @@ function checkEvidence(it, field, scanDir) {
 
 // Words in an email that set or change a store's terms for returns or price adjustments.
 const TERMS = {
-  return: /\breturn(s|ed|able)?\b[^\n.]{0,80}?(\b\d+\s*-?\s*days?\b|\buntil\b|\bthrough\b|\bwindow\b|\bpolicy\b|\bno longer\b|\bextended\b|\bclos(e|es|ed|ing)\b|\bends?\b)|\bfinal sale\b/i,
+  return: /\breturn(s|ed|able)?\b[^\n.]{0,80}?(\b\d+\s*-?\s*days?\b|\buntil\b|\bthrough\b|\bwindow\b|\bpolicy\b|\bno longer\b|\bextended\b|\bclos(e|es|ed|ing)\b|\bends?\b|\b(by|before)\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{4}-\d{2}-\d{2}\b)|\bfinal sale\b/i,
   price_adjust: /price (protection|adjustment|match|guarantee)|refund the difference/i,
 };
 
