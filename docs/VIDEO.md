@@ -1,47 +1,53 @@
-# Recording the demo video (about 2½ minutes)
+# The demo video
 
-## Before you record (10 minutes)
+The video ([YouTube](https://youtu.be/tjyK5agm8tM)) is one real take, about 2¾ minutes. On the left, I chat with my Clawback bot in Telegram. On the
+right, `demo/telegram-demo.sh` shows what happens behind the scenes while it answers:
+- every call the agent makes to the Clawback CLI, and what the CLI said back
+- the reminder jobs the agent scheduled
+- the reminder for today, fired and delivered to Telegram
+- the scoreboard
 
-1. **Screen layout:** the terminal on the left two thirds, **Telegram Desktop** (or web.telegram.org)
-   on the right third, with your chat with the Clawback bot open. Drag
-   `demo/receipts/parcelwick-receipt.png` onto your desktop so you can drop it into the chat.
-2. **Terminal:** font size 18 or larger, a dark theme, and a clean window (`clear`).
-3. **Quiet the Mac:** turn on Do Not Disturb, and hide any bookmarks, tabs or notifications that show
-   anything personal.
-4. **Gateway running:** `openclaw gateway status` should say it's running.
-5. **Save the free quota for the take:** the free Gemini plan allows a limited number of requests a
-   day, and one take uses about 40 of them. Don't chat with the bot much beforehand, and if a reply
-   says "rate limiting", wait until the time it gives.
-6. **Recorder:** press ⌘⇧5, choose "Record Entire Screen", then under Options pick your microphone.
-7. Run `demo/live-demo.sh --phone` and wait for **"Ready. Start recording, then press Enter."**
+Nothing in the chat is scripted or mocked. The data is fictional (`demo/inbox`, `demo/receipts`).
+"Today" is pinned to Dec 27, 2026. Slow stretches, where the model is thinking, are sped up and
+labelled "» sped up" on screen. The voiceover was recorded separately and laid over the screen recording.
 
-Each scene waits for Enter, so pause and talk as long as you like. The lines below are a guide:
-say them in your own words.
+## What happened in that take
 
-## Scenes
+| Telegram message | What the agent did (from the right-hand pane) |
+|---|---|
+| "I exported my December emails to ./inbox. Can you sweep them…?" | `scan`: 11 emails, 9 candidates, 2 ignored as noise. `add`: each deadline with its `why:`. Quillfeather was refused with `POLICY_UNKNOWN`. `schedule --all`, then `digest`: **$876.98** recoverable, ending with a question about Quillfeather |
+| "Quillfeather gives 45 days for returns." | `policy-set … --source user --user-said "…"`, then `add`: the coat, by Wed, Feb 3. **$1,116.98** |
+| A photo of `demo/receipts/parcelwick-receipt.png`, captioned "Just bought this" | Read the photo, added the jacket and the socks with Parcelwick's holiday window (Jan 15). **$1,259.98** |
+| *(no message)* | The view lists the reminder automations, then runs the Dec 27 one with `openclaw automations run`. It ran in 401 ms and the reminder arrived in Telegram |
+| "Yes, draft the Glimmerstream cancellation." | `draft`: the cancellation email, ready to send |
+| "Done, I cancelled Glimmerstream." | `done`: **$15.99 clawed back**, 1 pending reminder cancelled. `stats`: $1,243.99 still recoverable |
 
-| # | On screen | Say (roughly) | ~sec |
-|---|---|---|---|
-| 0 | Start recording, terminal shows "Ready" | "Last month I forgot to cancel two free trials, Bolt Food and Revolut, and lost 12 euros before I noticed. Deadlines like that are buried in emails, and nobody tracks them. So I built Clawback, an OpenClaw agent that does." | 15 |
-| 1 | Press Enter: the 11-email inbox | "This is a fictional December inbox: orders, trials, a rebate, a refund, plus newsletters that don't matter." | 8 |
-| 2 | Enter: **sweep** | "I ask it to sweep the inbox. The model reads the emails, but the dates come from a small deterministic CLI: it works out each deadline from the store's policy, and it rejects any window the email doesn't actually state." *(Wait for the reply, then point at the total and the question at the end.)* "$876.98 recoverable, and look at the end: it doesn't know Quillfeather's return policy, so it asks me instead of guessing." | 35 |
-| 3 | Enter: answer **"Quillfeather gives 45 days"** | "I tell it, and it remembers that policy, quoting my words." | 10 |
-| 4 | Terminal says 📱: drop the receipt photo into the Telegram chat with "Just bought this" | "On my phone I just send a photo of a receipt. It reads it and adds the deadline." | 20 |
-| 5 | Enter: **the reminders** list | "It scheduled its own reminders as OpenClaw command automations: 7 days before, 2 days before, and the morning of. They run the CLI directly: no model, no tokens." | 12 |
-| 6 | Enter: **fire today's reminder** | "Fast-forward to the morning of the 27th. The reminder fires in milliseconds, and here it is on my phone." *(Point at the Telegram window: the Glimmerstream reminder arrives there.)* | 10 |
-| 7 | 📱: **reply to that reminder** with **"Yes, draft the Glimmerstream cancellation."** | "I reply, and the cancellation email is already written." | 12 |
-| 8 | 📱: send **"Done, I cancelled Glimmerstream."** | "Done. It cancels the remaining reminders and moves the money to *clawed back*." | 8 |
-| 9 | Enter: **scoreboard**; the dashboard opens | "Clawed back, still recoverable, lost." | 8 |
-| 10 | Switch to the README's **Live eval** table on GitHub | "I tested it against a plain OpenClaw agent: same model, same inbox, 10 runs each. The plain agent missed the $349 return every time and set no reminders. Clawback got 8 of 10 runs perfect, and invented zero deadlines." | 15 |
-| 11 | The repo URL | "It's open source: github.com/ritamgit-alt/clawback." Stop recording. | 5 |
+The video ends with the dashboard (`clawback dashboard`) and the eval results from the README.
 
-## After recording
+## Record it yourself
 
-1. Trim the start and end in QuickTime (⌘T), then save.
-2. Upload it to YouTube as **Unlisted**, titled "Clawback: an OpenClaw agent that gets your money back
-   before the deadline".
-3. Paste the link where `docs/POST.md` says `{% embed https://youtu.be/... %}`.
-4. Run `demo/live-demo.sh --cleanup` to remove the demo data and its reminders.
+Needs `./setup.sh --bind telegram`, the gateway running, and a model with quota. One take uses
+roughly 40 model requests.
 
-If a reply comes out wrong or slow, press Ctrl-C, run `demo/live-demo.sh --cleanup`, and start again.
-Nothing from a failed take carries over.
+```bash
+demo/telegram-demo.sh            # sets up the demo ledger and opens the live view
+# …send the 5 messages below to your bot, waiting for each reply…
+demo/telegram-demo.sh --cleanup  # back to your real ledger; removes every demo reminder job
+```
+
+1. `I exported my December emails to ./inbox. Can you sweep them for anything I could still get money back on?`
+2. `Quillfeather gives 45 days for returns.`
+3. A photo of `demo/receipts/parcelwick-receipt.png` with the caption `Just bought this`
+4. Once the reminder has landed: `Yes, draft the Glimmerstream cancellation.`
+5. `Done, I cancelled Glimmerstream.`
+
+Always run `--cleanup` afterwards. The demo schedules real OpenClaw jobs for real dates, and they
+would message you later.
+
+How it works: while the demo runs, the skill's `CLAWBACK_CLI` points at `demo/trace-cli.mjs`. This
+wrapper runs the real CLI and appends each call to a trace file. `demo/behind-the-scenes.mjs` follows
+that file and OpenClaw's session trace (`openclaw sessions tail`). Set `CB_MODEL="…"` to print the
+model's name on each new message.
+
+No Telegram? `demo/live-demo.sh` runs the same story in the terminal alone, against the real agent.
+`demo/cli-walkthrough.sh` runs it with no model at all.

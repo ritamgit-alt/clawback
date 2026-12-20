@@ -2,7 +2,7 @@
 title: "A fake December inbox hid $1,116.98 in money-back deadlines. A plain AI agent missed $349 of it, 10 times out of 10."
 published: false
 tags: openclawchallenge, devchallenge, ai, productivity
-cover_image: <upload docs/dashboard.png here>
+cover_image: https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/cover.png
 ---
 
 <!-- Start from the "Submission Template" button on https://dev.to/challenges/openclaw-2026-12-16 and paste these sections into it.
@@ -99,13 +99,31 @@ You can also bind it to its own Telegram bot.
 
 ## Demo
 
-<!-- embed the video: {% embed https://youtu.be/... %} -->
+{% embed https://youtu.be/tjyK5agm8tM %}
+
+One real take, no cuts in the conversation. On the left I chat with my Clawback bot in Telegram. On
+the right is what's happening behind the scenes: every call the agent makes to the Clawback CLI and
+what the CLI says back, the reminder jobs it schedules, and one of them firing into Telegram. Slow
+model turns are sped up, and the video labels them.
+
+1. **"Sweep my December emails."** `scan` finds 9 candidates in 11 emails. `add` gives every deadline
+   with its reason, and refuses Quillfeather because nobody knows that store's return window. The
+   reply: **$876.98 recoverable**, and a question instead of a guess.
+2. **"Quillfeather gives 45 days."** `policy-set` stores my words as the source. **$1,116.98.**
+3. **A photo of a receipt, "Just bought this."** The agent reads it and adds the jacket and socks
+   under Parcelwick's holiday window. **$1,259.98.**
+4. **Fast-forward to Dec 27.** The reminder job runs in 401 ms, with no model involved, and "🔴 Last
+   day to cancel… Glimmerstream" lands in Telegram.
+5. **"Yes, draft it."** The cancellation email is ready to send. **"Done."** **$15.99 clawed back**,
+   and the item's remaining reminder is cancelled.
 
 Everything in the demo is fictional: 11 emails from made-up stores on reserved `.example` domains, in
-`demo/inbox`. "Today" is pinned to Dec 27 with `CLAWBACK_TODAY`.
+`demo/inbox`. "Today" is pinned to Dec 27 with `CLAWBACK_TODAY`. You can record the same take with
+`demo/telegram-demo.sh` ([how](https://github.com/ritamgit-alt/clawback/blob/main/docs/VIDEO.md)),
+or run it in a terminal with `demo/live-demo.sh`.
 
-This is the real first reply from the Clawback agent to *"I exported my December emails to ./inbox.
-Can you sweep them for anything I could still get money back on?"* It ran on OpenClaw 2026.12.16 with
+Here's the first reply from a separate terminal run, as text. The prompt was *"I exported my December emails to ./inbox.
+Can you sweep them for anything I could still get money back on?"*, on OpenClaw 2026.12.16 with
 `gemini-flash-lite-latest`:
 
 > 🦞 **$876.98 still recoverable** · Sun, Dec 27
@@ -117,14 +135,6 @@ Can you sweep them for anything I could still get money back on?"* It ran on Ope
 > 🟡 **This week & later:** Copperkettle return ($349.00, by Dec 30) · Mossbank duvet ($129.00, by Dec 31) · Hollowpine headphones ($189.00, Jan 31) · Pacewell Plus ($79.99 renewal, cancel by Jan 7) · Voltbasket rebate ($50.00, by Jan 15)
 >
 > What is Quillfeather Outfitters's return window for the Harbor Wool Overcoat (`QF-5560`, $240.00), or should I look it up?
-
-In that same turn it created its reminder automations. Firing the Dec 27 one by hand
-(`openclaw automations run <id>`) produces this, in 53 ms, with no model involved:
-
-> 🔴 Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now? [cb-7df763]
-
-The whole demo is one command, `demo/live-demo.sh`: the sweep, the Quillfeather question, a receipt
-photo, the reminders, firing one, "draft it", "done", and the scoreboard, all with the real agent.
 
 ## What testing it on a real gateway taught me
 
@@ -162,7 +172,7 @@ the problems that mattered:
 
 Each fix has a test (30 in all, no dependencies).
 
-![Clawback dashboard](<upload docs/dashboard.png>)
+![The Clawback dashboard after the demo: $15.99 clawed back, $1,243.99 still recoverable, $0.00 lost](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/dashboard.png)
 
 ## Does it beat a plain agent? I measured it
 
@@ -305,10 +315,10 @@ $876.98 still recoverable · $0.00 clawed back · $0.00 lost
 **5. It replies** with the digest and one question: *"For the Quillfeather Outfitters overcoat
 ($240.00), I need their return window."*
 
-<!--
-Disclosure:
-- Model provider used while testing: Google Gemini via OpenClaw's bundled google provider.
-- No third-party code; the CLI has zero dependencies. No paid services are required beyond whichever model you choose.
-- All merchants, orders and emails in the demo are fictional.
-- [Add your own note here on any AI assistance used while building, as the template asks.]
--->
+## Disclosure
+
+- I built Clawback with help from an AI coding assistant (Claude Code). I tested it on my own
+  OpenClaw gateway, and I recorded the demo and the voiceover myself.
+- The model I used to test it: Google Gemini (Flash-Lite), through OpenClaw's bundled google provider.
+- No third-party code: the CLI has no dependencies. You only need whichever model you choose.
+- All merchants, orders and emails in the demo are fictional. The free-trial story at the top is mine.

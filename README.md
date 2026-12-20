@@ -1,5 +1,7 @@
 # 🦞 Clawback
 
+![Clawback: never lose money to a missed return window or free trial again](docs/cover.png)
+
 [![tests](https://github.com/ritamgit-alt/clawback/actions/workflows/test.yml/badge.svg)](https://github.com/ritamgit-alt/clawback/actions/workflows/test.yml)
 
 **An OpenClaw agent that makes sure you never lose money to a missed deadline again.**
@@ -8,6 +10,8 @@ After the holidays, money quietly leaks away through return windows that close, 
 price drops nobody claims, mail-in rebates nobody mails and refunds that never arrive. Clawback catches
 every one of those deadlines from your emails or receipt photos and remembers them. It nudges you at
 the right moment with the return or cancellation email already written, and it keeps score.
+
+▶️ **[Watch the 2¾-minute demo](https://youtu.be/tjyK5agm8tM)**: one real take on Telegram, with what the agent does behind the scenes ([how it was made](docs/VIDEO.md)).
 
 ```
 🦞 Clawback · Sun, Dec 27
@@ -74,6 +78,9 @@ demo/live-demo.sh --cleanup  # put everything back
 It sweeps the inbox, answers the one store policy Clawback asks about, sends a receipt photo
 (`demo/receipts/`), lists the reminders it scheduled, fires today's, asks for the draft, closes the
 item and shows the scoreboard. It uses its own ledger and pins "today" to Dec 27, 2026.
+
+On Telegram instead: `demo/telegram-demo.sh` opens a live behind-the-scenes view while you send the
+5 messages in [docs/VIDEO.md](docs/VIDEO.md) to your bot. That's how the demo video was recorded.
 
 No OpenClaw handy? `demo/cli-walkthrough.sh` runs the same engine by hand: scan, add, the
 unknown-policy stop, teaching the policy, digest, reminders (dry run), draft, done, stats, dashboard.
