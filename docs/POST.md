@@ -127,6 +127,8 @@ The fine print: it's my inbox, my scorer, one small model, and 35 runs. In v2, t
 
 Repo: https://github.com/ritamgit-alt/clawback (MIT)
 
+The skill alone is also on ClawHub: `openclaw skills install @ritamgit-alt/clawback-deadlines`, then start with "use the clawback skill…". For the dedicated agent, which uses it on every message, run `./setup.sh` from the repo.
+
 No login or API key is needed to try it: `npm test` and `demo/cli-walkthrough.sh` run the whole flow on the fictional inbox with no model. With OpenClaw and any model provider, `demo/live-demo.sh` runs it with the real agent.
 
 ```bash

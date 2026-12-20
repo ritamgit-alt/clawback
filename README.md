@@ -66,6 +66,20 @@ openclaw agent --agent clawback --message "I just started a 7-day free trial of 
 
 On Telegram you can just forward order emails or send a photo of a receipt.
 
+### Or just the skill, from ClawHub
+
+The skill alone is on ClawHub as [`clawback-deadlines`](https://clawhub.ai/ritamgit-alt/skills/clawback-deadlines):
+
+```bash
+openclaw skills install @ritamgit-alt/clawback-deadlines
+openclaw agent --message "Use the clawback skill: what's due this week?"
+```
+
+It finds its own CLI and keeps its ledger in `~/.clawback`. Start a conversation by naming it
+("use the clawback skill…"): in testing, a general-purpose agent with many skills often answered from the
+emails itself unless asked to. For an agent that uses it on every message, use `./setup.sh` above.
+Settings for this install go under `skills.entries.clawback-deadlines.env`.
+
 ## Try the demo (no real data)
 
 `demo/inbox/` is a fictional December inbox: 11 emails from made-up stores on reserved `.example`
