@@ -86,6 +86,9 @@ node skills/clawback/scripts/clawback.mjs help
 
 Data lives in `$CLAWBACK_HOME` (default `~/.clawback`): `ledger.json`, the policies you've taught it,
 and `dashboard.html`. Set `CLAWBACK_TODAY=YYYY-MM-DD` to replay a date.
+Reminders go to the chat you last talked to Clawback on. To pin them to one chat instead, set
+`CLAWBACK_CHANNEL` and `CLAWBACK_TO` in the skill's env, for example
+`openclaw config set skills.entries.clawback.env.CLAWBACK_CHANNEL telegram` and `… CLAWBACK_TO <your chat id>`.
 
 ## Tests
 

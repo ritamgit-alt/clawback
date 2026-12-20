@@ -615,13 +615,15 @@ function nodeBin() {
 // How a scheduled job runs and where its text goes.
 // Default: an OpenClaw command job. The Gateway runs this script itself (no model turn, no
 // tokens) and announces its stdout to the chat the user last talked on, unless --channel/--to
-// pin one. A handled item prints NO_REPLY, which OpenClaw suppresses. The reminder lands in
+// (or CLAWBACK_CHANNEL/CLAWBACK_TO in the skill's env) pin one. A handled item prints NO_REPLY, which OpenClaw suppresses. The reminder lands in
 // that chat's transcript, so a reply like "draft it" reaches the agent with context.
 // --agent-turn: run an isolated agent turn with `prompt` instead (for Gateways that disable
 // host command jobs). --main: drop `prompt` into the main session as a system event.
 function deliveryArgs(args, cliArgs, prompt) {
   const agent = args.agent ?? agentId();
-  const route = ['--announce', '--channel', String(args.channel ?? 'last'), ...(args.to ? ['--to', String(args.to)] : [])];
+  const channel = args.channel ?? process.env.CLAWBACK_CHANNEL ?? 'last';
+  const to = args.to ?? process.env.CLAWBACK_TO;
+  const route = ['--announce', '--channel', String(channel), ...(to ? ['--to', String(to)] : [])];
   let run;
   if (args.main) run = ['--session', 'main', '--system-event', prompt];
   else if (args['agent-turn']) run = ['--message', prompt, '--session', 'isolated', ...route];

@@ -300,6 +300,9 @@ test('CLI: schedule creates command jobs owned by the agent, and done cancels th
   // --agent-turn keeps the old isolated agent-turn path.
   const dry = spawnSync(process.execPath, [CLI, 'setup', '--agent-turn', '--dry-run'], { encoding: 'utf8', env });
   assert.match(dry.stdout, /--message .*--session isolated --announce/);
+  // The skill's env can pin the chat, for when the sweep ran from a terminal with no "last" chat.
+  const pinned = spawnSync(process.execPath, [CLI, 'setup', '--dry-run'], { encoding: 'utf8', env: { ...env, CLAWBACK_CHANNEL: 'telegram', CLAWBACK_TO: '777' } });
+  assert.match(pinned.stdout, /--announce --channel telegram --to 777/);
   // Running it again doesn't double-book.
   spawnSync(process.execPath, [CLI, 'schedule', '--all'], { encoding: 'utf8', env });
   assert.equal(calls().length, 3);

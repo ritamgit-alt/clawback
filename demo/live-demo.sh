@@ -4,6 +4,7 @@
 #
 #   demo/live-demo.sh            run it (start recording when it says Ready)
 #   demo/live-demo.sh --auto     run without pauses
+#   demo/live-demo.sh --phone    do the receipt and the replies from Telegram on your phone instead
 #   demo/live-demo.sh --cleanup  remove the demo data, its reminder jobs and the pinned demo date
 #
 # Needs: ./setup.sh done, the gateway running, and a model with quota for the clawback agent.
@@ -18,11 +19,13 @@ DEMO_HOME="${CLAWBACK_DEMO_HOME:-$HOME/.clawback-demo}"
 TODAY=2026-12-27
 SESSION="clawback-demo-$(date +%s)"
 AUTO=0
+PHONE=0
 case "${1:-}" in
   --auto) AUTO=1 ;;
+  --phone) PHONE=1 ;;
   --cleanup) CLEANUP=1 ;;
   "") ;;
-  *) echo "Usage: $0 [--auto|--cleanup]"; exit 2 ;;
+  *) echo "Usage: $0 [--auto|--phone|--cleanup]"; exit 2 ;;
 esac
 
 cb() { CLAWBACK_HOME="$DEMO_HOME" CLAWBACK_TODAY="$TODAY" node "$REPO/skills/clawback/scripts/clawback.mjs" "$@"; }
@@ -48,6 +51,8 @@ if [ "${CLEANUP:-0}" = 1 ]; then
 fi
 
 pause() { [ "$AUTO" = 1 ] && sleep 1 || read -r -p "${D}(Enter for the next scene)${R}" _; }
+# In --phone mode a scene happens on Telegram: show what to send, wait until it's done.
+phone() { printf '%s📱 On your phone, send the Clawback bot:%s %s\n' "$C" "$R" "$1"; read -r -p "${D}(Enter when it has replied)${R}" _; }
 scene() { printf '\n%s━━ %s%s\n' "$B" "$*" "$R"; }
 # Types the user's message out, sends it to the clawback agent, prints the reply.
 say() {
@@ -77,7 +82,8 @@ say "Quillfeather gives 45 days for returns."; pause
 
 scene "3. Snap a receipt"
 [ "$(uname)" = Darwin ] && open "$REPO/demo/receipts/parcelwick-receipt.png" || true
-say "Just bought this, photo of the receipt: receipt.png"; pause
+if [ "$PHONE" = 1 ]; then phone "a photo of demo/receipts/parcelwick-receipt.png, with \"Just bought this\""
+else say "Just bought this, photo of the receipt: receipt.png"; pause; fi
 
 scene "4. The reminders it scheduled for itself (OpenClaw automations)"
 demo_jobs | sort -t$'\t' -k3 | awk -F'\t' '{ printf "  %-28s %s\n", $2, $3 }'
@@ -100,10 +106,10 @@ fi
 pause
 
 scene "6. Reply to the reminder"
-say "Yes, draft the Glimmerstream cancellation."; pause
+if [ "$PHONE" = 1 ]; then phone "Yes, draft the Glimmerstream cancellation."; else say "Yes, draft the Glimmerstream cancellation."; pause; fi
 
 scene "7. Close the loop"
-say "Done, I cancelled Glimmerstream."; pause
+if [ "$PHONE" = 1 ]; then phone "Done, I cancelled Glimmerstream."; else say "Done, I cancelled Glimmerstream."; pause; fi
 
 scene "8. The scoreboard"
 cb stats
