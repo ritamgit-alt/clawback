@@ -240,11 +240,19 @@ function replaced(file, it) {
   const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
   const now = squash(original(file).text);
   for (const e of laterTerms(file, it, { earlier: true })) {
-    const line = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !now.includes(squash(l)));
-    if (line) return `, which replaces what ${e.file} said on ${pretty(new Date(e.at).toISOString().slice(0, 10))}: "${line}"`;
+    const said = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !now.includes(squash(l)));
+    if (!said) continue;
+    // What the old terms were, short enough for a list line or a reminder: "Jan 31" or "30 days".
+    const date = isoOrUndefined(said.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{4}-\d{2}-\d{2}\b/i)?.[0]);
+    const was = date ? pretty(date).replace(/^\w+, /, '') : said.match(/\b\d+\s*-?\s*days?\b/i)?.[0].replace(/\s*-\s*/, ' ');
+    return { file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}) };
   }
-  return '';
+  return undefined;
 }
+
+// The CLI's own text (list lines and the reminders it sends with no model) says a date moved, so the
+// user hears it even when an agent's reply leaves it out.
+const movedNote = (it) => it.replaces ? `date moved${it.replaces.was ? ` from ${it.replaces.was}` : ''} by a later email` : '';
 
 // Who sent an email and when. A forwarded email counts as the original, with its own sender and date:
 // forwarding an old receipt today doesn't make its terms new.
@@ -265,8 +273,9 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
   const stated = it.kind === 'return' ? (it.deadline ? 'a deadline' : it.return_days != null ? 'return_days' : undefined)
     : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
   const file = stated ? checkEvidence(it, stated, scanDir) : undefined;
-  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${file ? replaced(file, it) : ''}` : undefined;
-  if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant' };
+  const replaces = file ? replaced(file, it) : undefined;
+  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${replaces ? `, which replaces what ${replaces.file} said on ${pretty(replaces.on)}: "${replaces.said}"` : ''}` : undefined;
+  if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant', replaces };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);
   const cite = !policy ? ''
@@ -281,6 +290,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
       if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s return window. Don't guess and don't set it yourself: list it as UNKNOWN and ask the user in your reply, or find the store's own policy page and run: policy-set "${it.merchant}" --days N --source <url> --evidence "<the page's words>".`, 3);
       let deadline = addDays(purchase, Number(days));
       let basis = `${days}-day return window from ${pretty(purchase)}${it.return_days != null ? ` (${says})` : cite}`;
+      const moved = it.return_days != null ? replaces : undefined;
       // Bought inside the holiday range? Then the holiday date is the deadline, as the policy says,
       // even when it falls before the normal window would end: a reminder that's early costs
       // nothing, one that's late costs the refund.
@@ -289,7 +299,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
         deadline = hol;
         basis = `holiday return window: bought ${pretty(purchase)}, returnable until ${pretty(hol)}${cite}`;
       }
-      return { deadline, basis };
+      return { deadline, basis, replaces: hol ? undefined : moved };
     }
     case 'trial': {
       const start = parseDate(it.start_date, 'start_date') ?? purchase;
@@ -300,7 +310,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
     case 'price_adjust': {
       const days = it.price_adjust_days ?? policy?.price_adjust_days;
       if (days == null) throw new CbError('POLICY_UNKNOWN', `I don't know ${it.merchant}'s price-adjustment window. Don't guess and don't set it yourself: list it as UNKNOWN and ask the user in your reply, or find the store's own policy page and run: policy-set "${it.merchant}" --price-adjust-days N --source <url> --evidence "<the page's words>".`, 3);
-      return { deadline: addDays(purchase, Number(days)), basis: `${days}-day price-adjustment window from ${pretty(purchase)}${it.price_adjust_days != null ? ` (${says})` : cite}` };
+      return { deadline: addDays(purchase, Number(days)), basis: `${days}-day price-adjustment window from ${pretty(purchase)}${it.price_adjust_days != null ? ` (${says})` : cite}`, replaces: it.price_adjust_days != null ? replaces : undefined };
     }
     case 'warranty': {
       const months = it.warranty_months ?? policy?.warranty_months;
@@ -331,9 +341,10 @@ export function addItem(ledger, raw, now = today()) {
     it.potential = Math.max(0, Math.round((it.amount - it.current_price) * 100) / 100);
   it.currency = (it.currency ?? ledger.currency ?? 'USD').toUpperCase();
 
-  const { deadline, basis } = computeDeadline(it, now, { scanDir: ledger.scan_dir });
+  const { deadline, basis, replaces } = computeDeadline(it, now, { scanDir: ledger.scan_dir });
   it.deadline = deadline;
   it.deadline_basis = basis;
+  it.replaces = replaces;
   it.action = KINDS[it.kind].action;
   // The same product on the same order is one item, even when it's named a little differently
   // ("Barista Pro Espresso Machine" vs "Barista Pro Espresso Machine, Brushed Steel").
@@ -437,7 +448,7 @@ const itemName = (it) => {
   return it.item.toLowerCase().startsWith(m.toLowerCase() + ' ') ? it.item.slice(m.length + 1) : it.item;
 };
 export const line = (it, now = today()) =>
-  `${it.id}  ${KINDS[it.kind].verb} · ${it.merchant}${itemName(it) ? ` — ${itemName(it)}` : ''}${worth(it) ? ` (${worth(it)})` : ''} · ${when(it, now)}`;
+  `${it.id}  ${KINDS[it.kind].verb} · ${it.merchant}${itemName(it) ? ` — ${itemName(it)}` : ''}${worth(it) ? ` (${worth(it)})` : ''} · ${when(it, now)}${it.replaces ? ` · ⚠️ ${movedNote(it)}` : ''}`;
 
 // ───────────────────────────── commands ─────────────────────────────
 
@@ -580,7 +591,7 @@ export function remindText(it, now = today()) {
   if (!it || it.status !== 'open') return 'NOTHING_TO_DO';
   const d = daysBetween(now, it.deadline);
   const what = `${it.merchant}${itemName(it) ? ` ${itemName(it)}` : ''}`;
-  const w = worth(it) ? ` (${worth(it)})` : '';
+  const w = `${worth(it) ? ` (${worth(it)})` : ''}${it.replaces ? ` (⚠️ ${movedNote(it)})` : ''}`;
   if (d < 0 && it.kind === 'refund_pending') return `⏰ ${what}${w}: the refund was due ${pretty(it.deadline)} and hasn't been marked received. Want me to draft a follow-up? [${it.id}]`;
   if (d < 0) return 'NOTHING_TO_DO';
   if (d === 0) return `🔴 Last day to ${it.action ?? KINDS[it.kind].action}: ${what}${w}. Want me to draft it now? [${it.id}]`;
