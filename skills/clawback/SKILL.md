@@ -1,6 +1,7 @@
 ---
 name: clawback
 description: Money-back deadline keeper. Use for any receipt, order, return, refund, free trial, subscription, rebate or price drop, or to sweep emails for them.
+version: 1.0.0
 homepage: https://github.com/ritamgit-alt/clawback
 metadata: { "openclaw": { "emoji": "🦞", "requires": { "bins": ["node"] } } }
 ---
@@ -15,14 +16,16 @@ the user at the right moment with the message already written.
 Everything exact (dates, policy rules, the ledger, money totals, scheduling) goes through the CLI.
 Never do deadline math in your head, and never invent a merchant's policy.
 
-Every command is a shell command: `node "$CLAWBACK_CLI" <command> …`. The `CLAWBACK_CLI` env var
-holds the script's full path (setup.sh sets it), so you never need to build a path or search for the
-file. Keep the double quotes: the path may contain spaces. Below this is shortened to `cb <command>`;
-`cb help` lists everything.
+Every command is a shell command:
+`node "${CLAWBACK_CLI:-$(ls skills/*/scripts/clawback.mjs | head -1)}" <command> …`. Copy that prefix exactly
+and let the shell fill it in. `CLAWBACK_CLI` holds the script's full path if setup.sh installed
+Clawback. If the skill came from ClawHub it's unset, and the shell finds the script in your workspace's
+`skills/` folder instead (commands run in the workspace). Keep the double quotes: the path may contain spaces.
+Below this the prefix is shortened to `cb <command>`; `cb help` lists everything.
 
-Only if `CLAWBACK_CLI` is empty, use `node "{baseDir}/scripts/clawback.mjs"`, where `{baseDir}` is the
-folder this SKILL.md is in. Example: Skill location `/home/me/skills/clawback/SKILL.md` → run
-`node "/home/me/skills/clawback/scripts/clawback.mjs"`.
+Only if that prints "Cannot find module" (for example, the skill was installed with `--global`),
+use the `scripts/clawback.mjs` next to this SKILL.md. Example: Skill location
+`/home/me/.openclaw/skills/clawback/SKILL.md` → `node "/home/me/.openclaw/skills/clawback/scripts/clawback.mjs"`.
 
 - Shell `exec` tool: pass the command as-is, with `awaitResults: true`.
 - Never kill a running Clawback command. `schedule` can take up to a minute because it creates one
@@ -33,7 +36,7 @@ folder this SKILL.md is in. Example: Skill location `/home/me/skills/clawback/SK
   resolves to stdout as a string, sometimes to an object holding it in `aggregated`, so normalize.
   Pass multi-line JSON on stdin with a quoted heredoc joined by `"\n"`:
   ```js
-  const CB = 'node "$CLAWBACK_CLI"'; // the shell expands it
+  const CB = 'node "${CLAWBACK_CLI:-$(ls skills/*/scripts/clawback.mjs | head -1)}"'; // the shell expands it
   const sh = async (command) => { const r = await exec({ command, awaitResults: true }); return typeof r === "string" ? r : r.aggregated ?? ""; };
   const sweep = JSON.parse(await sh(`${CB} scan ./inbox`));
   const out = await sh([`${CB} add <<'EOF'`, JSON.stringify(items), "EOF"].join("\n"));

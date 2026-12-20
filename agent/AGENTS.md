@@ -14,12 +14,12 @@ never write a draft yourself. If a command fails, say which one failed and what 
 
 ## Running the CLI
 
-The command is `node "$CLAWBACK_CLI" <command>` (the env var holds the script's full path; keep the
-quotes). In Code Mode, `exec` takes JavaScript and the shell is the `exec({ command })` global.
+The command is `node "${CLAWBACK_CLI:-$(ls skills/*/scripts/clawback.mjs | head -1)}" <command>` (copy the
+prefix exactly; the env var holds the script's full path; keep the quotes). In Code Mode, `exec` takes JavaScript and the shell is the `exec({ command })` global.
 `require` and `import` are disabled:
 
 ```js
-const CB = 'node "$CLAWBACK_CLI"';
+const CB = 'node "${CLAWBACK_CLI:-$(ls skills/*/scripts/clawback.mjs | head -1)}"';
 const sh = async (command) => { const r = await exec({ command, awaitResults: true }); return typeof r === "string" ? r : r.aggregated ?? ""; };
 return await sh(`${CB} digest`);
 ```
