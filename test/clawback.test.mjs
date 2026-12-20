@@ -359,6 +359,8 @@ test('a policy quote that a later email from the store replaced is refused as st
   // Quoting the newer email works.
   const { item } = cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Holiday returns for December orders now close on January 10, 2027', source: '02-lanternly-returns-update.eml' });
   assert.equal(item.deadline, '2027-01-10');
+  // And its "why" says the date moved, quoting what the receipt promised, so the user hears about it.
+  assert.match(item.deadline_basis, /replaces what 01-lanternly-order\.eml said on Thu, Dec 10: ".*January 31, 2027/);
   // The forwarded copy, under a slightly different name, is the same lamp, not a second one.
   cb.addItem(l, { ...lamp, item: 'Aurora Brass Floor Lamp, Antique Finish', deadline: '2027-01-10', evidence: 'Holiday returns for December orders now close on January 10, 2027', source: '02-lanternly-returns-update.eml' });
   assert.equal(l.items.length, 1);
@@ -366,6 +368,7 @@ test('a policy quote that a later email from the store replaced is refused as st
   // and that order's email doesn't make the update stale.
   const shade = cb.addItem(l, { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20577', item: 'Linen Lamp Shade', amount: 45, purchase_date: '2026-12-23', return_days: 14, evidence: 'Returns are accepted within 14 days of purchase', source: '04-lanternly-order-2.eml' }).item;
   assert.equal(shade.deadline, '2027-01-06');
+  assert.doesNotMatch(shade.deadline_basis, /replaces/);
   assert.equal(cb.totals(l).recoverable, 234);
 });
 
@@ -389,7 +392,9 @@ test('a later email for the same order that quietly gives a new return date make
   const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
   assert.throws(() => cb.addItem(l, { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027', source: '01-lanternly-order.eml' }),
     (e) => e.code === 'EVIDENCE_STALE' && /02-lanternly-shipped\.eml/.test(e.message));
-  assert.equal(cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Return by January 10, 2027', source: '02-lanternly-shipped.eml' }).item.deadline, '2027-01-10');
+  const quiet = cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Return by January 10, 2027', source: '02-lanternly-shipped.eml' }).item;
+  assert.equal(quiet.deadline, '2027-01-10');
+  assert.match(quiet.deadline_basis, /replaces what 01-lanternly-order\.eml said .*January 31/);
   // "Start a return at help@…" is not a deadline, so it doesn't make anything stale.
   fs.writeFileSync(path.join(dir, '02-lanternly-shipped.eml'), fs.readFileSync(path.join(dir, '02-lanternly-shipped.eml'), 'utf8').replace(/Return by .*/, 'Start a return at help@lanternly.example.'));
   assert.equal(cb.addItem(fresh(), { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027', source: path.join(dir, '01-lanternly-order.eml') }).item.deadline, '2027-01-31');

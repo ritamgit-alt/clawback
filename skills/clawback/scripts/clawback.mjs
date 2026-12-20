@@ -192,7 +192,7 @@ function checkEvidence(it, field, scanDir) {
   if (number && !new RegExp(`(^|\\D)0?${number}(\\D|$)`).test(String(it.evidence)))
     throw new CbError('EVIDENCE_NOT_FOUND', `The evidence for ${it.merchant} doesn't state ${it.deadline ? `the date (${pretty(parseDate(it.deadline, 'deadline'))})` : `${number} days`}. Quote the words that do, or if the email doesn't state it, drop it and ${ask}.`, 3);
   const file = [it.source, scanDir && it.source && path.join(scanDir, path.basename(it.source))].find((f) => f && /\.(eml|txt|html?|md)$/i.test(f) && fs.existsSync(f));
-  if (!file) return;
+  if (!file) return undefined;
   const text = squash(fs.readFileSync(file, 'utf8'));
   const quotes = String(it.evidence).split(/\.\.\.|\u2026/).map((q) => squash(q).replace(/^["']|["']$/g, '').trim()).filter(Boolean);
   const missing = quotes.find((q) => !text.includes(q));
@@ -205,6 +205,7 @@ function checkEvidence(it, field, scanDir) {
     const terms = it.kind === 'price_adjust' ? 'price adjustments' : 'returns';
     throw new CbError('EVIDENCE_STALE', `${path.basename(file)} isn't ${it.merchant}'s latest word on ${terms}: ${newest.file} (${newest.date}) came later, talks about ${terms} too, and doesn't say "${stale}". Read ${newest.file}. If it changes the terms, quote it instead, with "source": "${newest.file}". If you can't tell whether it applies to this order, drop ${field} and ${ask}.`, 3);
   }
+  return file;
 }
 
 // Words in an email that set or change a store's terms for returns or price adjustments.
@@ -215,9 +216,11 @@ const TERMS = {
 
 const orderIds = (text) => [...new Set([...String(text).matchAll(/order\s*(?:#|no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/gi)].map((m) => m[1]))];
 
-// Emails in the same folder, from the same store, sent after this one, that talk about the same terms,
-// newest first. An email about a different order doesn't count: its terms are its own.
-function laterTerms(file, it) {
+// Emails in the same folder, from the same store, sent after this one (or before it, with earlier),
+// that talk about the same terms, newest first. An email about a different order doesn't count: its terms
+// are its own. A later store-wide email with no order can change an order's terms; an earlier one is only
+// counted if it is about this order, so a new order's own terms don't "replace" an old announcement.
+function laterTerms(file, it, { earlier = false } = {}) {
   const src = original(file);
   const root = domainRoot(src.from);
   if (!root || Number.isNaN(src.at)) return [];
@@ -227,8 +230,20 @@ function laterTerms(file, it) {
   return fs.readdirSync(dir)
     .filter((f) => /\.(eml|txt|html?|md)$/i.test(f) && f !== path.basename(file))
     .map((f) => original(path.join(dir, f)))
-    .filter((e) => e.at > src.at && domainRoot(e.from) === root && terms.test(e.text) && (!e.ids.length || e.ids.some((i) => ours.has(norm(i)))))
+    .filter((e) => (earlier ? e.at < src.at : e.at > src.at) && domainRoot(e.from) === root && terms.test(e.text) && (e.ids.some((i) => ours.has(norm(i))) || (!earlier && !e.ids.length)))
     .sort((a, b) => b.at - a.at);
+}
+
+// When the quoted email replaced something an earlier email from the store said, the deadline's "why"
+// says so, with both quotes, so the user hears that the date moved instead of the agent choosing quietly.
+function replaced(file, it) {
+  const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
+  const now = squash(original(file).text);
+  for (const e of laterTerms(file, it, { earlier: true })) {
+    const line = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !now.includes(squash(l)));
+    if (line) return `, which replaces what ${e.file} said on ${pretty(new Date(e.at).toISOString().slice(0, 10))}: "${line}"`;
+  }
+  return '';
 }
 
 // Who sent an email and when. A forwarded email counts as the original, with its own sender and date:
@@ -249,8 +264,8 @@ function original(file) {
 export function computeDeadline(it, now = today(), { scanDir } = {}) {
   const stated = it.kind === 'return' ? (it.deadline ? 'a deadline' : it.return_days != null ? 'return_days' : undefined)
     : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
-  if (stated) checkEvidence(it, stated, scanDir);
-  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"` : undefined;
+  const file = stated ? checkEvidence(it, stated, scanDir) : undefined;
+  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${file ? replaced(file, it) : ''}` : undefined;
   if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant' };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);
