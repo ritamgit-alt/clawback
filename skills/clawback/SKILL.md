@@ -1,7 +1,7 @@
 ---
 name: clawback
 description: Money-back deadline keeper. Use for any receipt, order, return, refund, free trial, subscription, rebate or price drop, or to sweep emails for them.
-version: 1.2.1
+version: 1.2.2
 homepage: https://github.com/ritamgit-alt/clawback
 metadata: { "openclaw": { "emoji": "🦞", "requires": { "bins": ["node"] } } }
 ---
@@ -93,7 +93,8 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
    the total now recoverable. No essays. Use 🔴 only for a deadline that is today; the CLI's own
    lines already say how many days are left. If a "why:" says the date **replaces** what an earlier
    email said, tell the user both, plainly: "the receipt said Jan 31, but Lanternly's Dec 22 email moved
-   it to Jan 10". Never switch to the newer date silently.
+   it to Jan 10". If it moved more than once ("which itself replaced ..."), say where it started and
+   where it is now. Never switch to the newer date silently.
 
 ### Inbox sweep
 

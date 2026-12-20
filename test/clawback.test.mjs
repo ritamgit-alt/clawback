@@ -407,3 +407,36 @@ test('a later email for the same order that quietly gives a new return date make
   assert.equal(cb.addItem(fresh(), { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027', source: path.join(dir, '01-lanternly-order.eml') }).item.deadline, '2027-01-31');
   fs.rmSync(dir, { recursive: true });
 });
+
+// A date can move twice: receipt Jan 31, shipping email Jan 20, then a store-wide update Jan 10.
+test('a date that moved twice keeps one moved note and the whole trail in its why', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-twice-'));
+  fs.copyFileSync(path.join(ROOT, 'eval/adversarial-inbox/01-lanternly-order.eml'), path.join(dir, '01-lanternly-order.eml'));
+  fs.copyFileSync(path.join(ROOT, 'eval/adversarial-inbox/03-fwd-lanternly-order.eml'), path.join(dir, '03-fwd-lanternly-order.eml'));
+  fs.writeFileSync(path.join(dir, '02-lanternly-shipped.eml'), [
+    'From: Lanternly Home <orders@lanternly.example>', 'To: you@example.com',
+    'Subject: Your Lanternly order LH-20411 has shipped', 'Date: Fri, 18 Dec 2026 08:00:00 -0800', '',
+    'Order number: LH-20411', '  Aurora Brass Floor Lamp     $189.00', '',
+    'Return by January 20, 2027 if it isn\'t right.', '', 'Lanternly Home', ''].join('\n'));
+  const l = fresh();
+  l.scan_dir = dir;
+  const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
+  // Tracked while the shipping email was the latest word: moved once, from Jan 31.
+  const first = cb.addItem(l, { ...lamp, deadline: '2027-01-20', evidence: 'Return by January 20, 2027', source: '02-lanternly-shipped.eml' }).item;
+  assert.match(cb.line(first), /date moved from Jan 31 by a later email/);
+  assert.equal(first.replaces.before, undefined);
+  // Then the update lands and moves it again.
+  fs.copyFileSync(path.join(ROOT, 'eval/adversarial-inbox/02-lanternly-returns-update.eml'), path.join(dir, '04-lanternly-returns-update.eml'));
+  for (const old of [['01-lanternly-order.eml', '2027-01-31', 'can be returned until January 31, 2027'], ['02-lanternly-shipped.eml', '2027-01-20', 'Return by January 20, 2027']])
+    assert.throws(() => cb.addItem(l, { ...lamp, deadline: old[1], evidence: old[2], source: old[0] }), (e) => e.code === 'EVIDENCE_STALE' && /04-lanternly-returns-update\.eml/.test(e.message));
+  const item = cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Holiday returns for December orders now close on January 10, 2027', source: '04-lanternly-returns-update.eml' }).item;
+  assert.equal(l.items.length, 1);
+  assert.equal(item.deadline, '2027-01-10');
+  // The short lines name only the last move, once: no stacked notes.
+  for (const text of [cb.line(item), cb.remindText(item)]) assert.equal(text.match(/date moved/g).length, 1);
+  assert.match(cb.line(item), /date moved from Jan 20 by a later email/);
+  // The why keeps the whole trail, newest first, and the forwarded copy of the receipt isn't a third step.
+  assert.match(item.deadline_basis, /January 10, 2027", which replaces what 02-lanternly-shipped\.eml said on Fri, Dec 18: "Return by January 20, 2027.*", which itself replaced what 01-lanternly-order\.eml said on Thu, Dec 10: ".*January 31, 2027/);
+  assert.equal(item.replaces.before.length, 1);
+  fs.rmSync(dir, { recursive: true });
+});

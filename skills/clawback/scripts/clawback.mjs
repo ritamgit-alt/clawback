@@ -235,19 +235,25 @@ function laterTerms(file, it, { earlier = false } = {}) {
 }
 
 // When the quoted email replaced something an earlier email from the store said, the deadline's "why"
-// says so, with both quotes, so the user hears that the date moved instead of the agent choosing quietly.
+// says so, with the quotes, so the user hears that the date moved instead of the agent choosing quietly.
+// A date that moved more than once keeps the whole trail, newest first, in `before`: the list line and
+// reminders stay short ("moved from Jan 20"), and the why still shows what the receipt first promised.
 function replaced(file, it) {
   const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
-  const now = squash(original(file).text);
+  const seen = [squash(original(file).text)];
+  const trail = [];
   for (const e of laterTerms(file, it, { earlier: true })) {
-    const said = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !now.includes(squash(l)));
+    const said = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !seen.some((t) => t.includes(squash(l))));
     if (!said) continue;
+    seen.push(squash(said));
     // What the old terms were, short enough for a list line or a reminder: "Jan 31" or "30 days".
     const date = isoOrUndefined(said.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{4}-\d{2}-\d{2}\b/i)?.[0]);
     const was = date ? pretty(date).replace(/^\w+, /, '') : said.match(/\b\d+\s*-?\s*days?\b/i)?.[0].replace(/\s*-\s*/, ' ');
-    return { file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}) };
+    trail.push({ file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}) });
   }
-  return undefined;
+  if (!trail.length) return undefined;
+  const [last, ...before] = trail;
+  return { ...last, ...(before.length ? { before } : {}) };
 }
 
 // The CLI's own text (list lines and the reminders it sends with no model) says a date moved, so the
@@ -274,7 +280,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
     : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
   const file = stated ? checkEvidence(it, stated, scanDir) : undefined;
   const replaces = file ? replaced(file, it) : undefined;
-  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${replaces ? `, which replaces what ${replaces.file} said on ${pretty(replaces.on)}: "${replaces.said}"` : ''}` : undefined;
+  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${replaces ? `, which replaces what ${replaces.file} said on ${pretty(replaces.on)}: "${replaces.said}"${(replaces.before ?? []).map((b) => `, which itself replaced what ${b.file} said on ${pretty(b.on)}: "${b.said}"`).join('')}` : ''}` : undefined;
   if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant', replaces };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);
