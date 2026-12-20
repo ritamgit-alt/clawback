@@ -344,3 +344,33 @@ test('dashboard renders and escapes merchant text', () => {
 test('help prints', () => {
   assert.match(execFileSync(process.execPath, [CLI, 'help'], { encoding: 'utf8' }), /never miss a return window/);
 });
+
+// eval/adversarial-inbox: a receipt promising returns until Jan 31, a later email moving that to Jan 10,
+// a forwarded copy of the old receipt, and a second order from the same store with its own terms.
+test('a policy quote that a later email from the store replaced is refused as stale', () => {
+  const l = fresh();
+  l.scan_dir = path.join(ROOT, 'eval', 'adversarial-inbox');
+  const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
+  const old = { ...lamp, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027' };
+  assert.throws(() => cb.addItem(l, { ...old, source: '01-lanternly-order.eml' }),
+    (e) => e.code === 'EVIDENCE_STALE' && e.exitCode === 3 && /02-lanternly-returns-update\.eml/.test(e.message));
+  // Forwarding the old receipt later doesn't make its terms new.
+  assert.throws(() => cb.addItem(l, { ...old, source: '03-fwd-lanternly-order.eml' }), (e) => e.code === 'EVIDENCE_STALE');
+  // Quoting the newer email works.
+  const { item } = cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'Holiday returns for December orders now close on January 10, 2027', source: '02-lanternly-returns-update.eml' });
+  assert.equal(item.deadline, '2027-01-10');
+  // The forwarded copy, under a slightly different name, is the same lamp, not a second one.
+  cb.addItem(l, { ...lamp, item: 'Aurora Brass Floor Lamp, Antique Finish', deadline: '2027-01-10', evidence: 'Holiday returns for December orders now close on January 10, 2027', source: '02-lanternly-returns-update.eml' });
+  assert.equal(l.items.length, 1);
+  // A later order from the same store has its own terms; the update about older orders doesn't touch it,
+  // and that order's email doesn't make the update stale.
+  const shade = cb.addItem(l, { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20577', item: 'Linen Lamp Shade', amount: 45, purchase_date: '2026-12-23', return_days: 14, evidence: 'Returns are accepted within 14 days of purchase', source: '04-lanternly-order-2.eml' }).item;
+  assert.equal(shade.deadline, '2027-01-06');
+  assert.equal(cb.totals(l).recoverable, 234);
+});
+
+test('the scan points out an email that changes a store\'s terms for earlier orders', () => {
+  const out = JSON.parse(execFileSync(process.execPath, [CLI, 'scan', path.join(ROOT, 'eval', 'adversarial-inbox'), '--json'], { encoding: 'utf8' }));
+  const update = out.results.find((h) => h.file === '02-lanternly-returns-update.eml');
+  assert.match(update.hint, /change to Lanternly Home's terms.*01-lanternly-order\.eml.*quote this email/);
+});

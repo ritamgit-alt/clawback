@@ -194,8 +194,54 @@ function checkEvidence(it, field, scanDir) {
   const file = [it.source, scanDir && it.source && path.join(scanDir, path.basename(it.source))].find((f) => f && /\.(eml|txt|html?|md)$/i.test(f) && fs.existsSync(f));
   if (!file) return;
   const text = squash(fs.readFileSync(file, 'utf8'));
-  const missing = String(it.evidence).split(/\.\.\.|\u2026/).map((q) => squash(q).replace(/^["']|["']$/g, '').trim()).filter(Boolean).find((q) => !text.includes(q));
+  const quotes = String(it.evidence).split(/\.\.\.|\u2026/).map((q) => squash(q).replace(/^["']|["']$/g, '').trim()).filter(Boolean);
+  const missing = quotes.find((q) => !text.includes(q));
   if (missing) throw new CbError('EVIDENCE_NOT_FOUND', `"${missing}" isn't in ${path.basename(file)}. Quote the email exactly, or if it doesn't state ${field}, drop it and ${ask}.`, 3);
+  // The words are real, but are they still true? A later email from the same store about the same
+  // terms ("holiday returns now end Jan 10") wins over the receipt, unless it says the same thing.
+  const newest = laterTerms(file, it)[0];
+  const stale = newest && quotes.find((q) => !squash(newest.text).includes(q));
+  if (stale) {
+    const terms = it.kind === 'price_adjust' ? 'price adjustments' : 'returns';
+    throw new CbError('EVIDENCE_STALE', `${path.basename(file)} isn't ${it.merchant}'s latest word on ${terms}: ${newest.file} (${newest.date}) came later, talks about ${terms} too, and doesn't say "${stale}". Read ${newest.file}. If it changes the terms, quote it instead, with "source": "${newest.file}". If you can't tell whether it applies to this order, drop ${field} and ${ask}.`, 3);
+  }
+}
+
+// Words in an email that set or change a store's terms for returns or price adjustments.
+const TERMS = {
+  return: /\breturn(s|ed|able)?\b[^\n.]{0,80}?(\b\d+\s*-?\s*days?\b|\buntil\b|\bthrough\b|\bwindow\b|\bpolicy\b|\bno longer\b|\bextended\b|\bclos(e|es|ed|ing)\b|\bends?\b)|\bfinal sale\b/i,
+  price_adjust: /price (protection|adjustment|match|guarantee)|refund the difference/i,
+};
+
+const orderIds = (text) => [...new Set([...String(text).matchAll(/order\s*(?:#|no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/gi)].map((m) => m[1]))];
+
+// Emails in the same folder, from the same store, sent after this one, that talk about the same terms,
+// newest first. An email about a different order doesn't count: its terms are its own.
+function laterTerms(file, it) {
+  const src = original(file);
+  const root = domainRoot(src.from);
+  if (!root || Number.isNaN(src.at)) return [];
+  const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
+  const ours = new Set([it.order_id, ...src.ids].filter(Boolean).map(norm));
+  const dir = path.dirname(file);
+  return fs.readdirSync(dir)
+    .filter((f) => /\.(eml|txt|html?|md)$/i.test(f) && f !== path.basename(file))
+    .map((f) => original(path.join(dir, f)))
+    .filter((e) => e.at > src.at && domainRoot(e.from) === root && terms.test(e.text) && (!e.ids.length || e.ids.some((i) => ours.has(norm(i)))))
+    .sort((a, b) => b.at - a.at);
+}
+
+// Who sent an email and when. A forwarded email counts as the original, with its own sender and date:
+// forwarding an old receipt today doesn't make its terms new.
+function original(file) {
+  const raw = fs.readFileSync(file, 'utf8');
+  const { headers, body } = parseEmail(raw);
+  const fwd = raw.match(/-{2,}\s*Forwarded message\s*-{2,}\s*\n([\s\S]*)/i)?.[1];
+  const inner = (name) => fwd?.match(new RegExp(`^\\s*${name}:\\s*(.+)$`, 'im'))?.[1].trim();
+  const from = (fwd && inner('From')) || headers.from;
+  const date = (fwd && inner('Date')) || headers.date;
+  const text = `${headers.subject ?? ''}\n${body}`;
+  return { file: path.basename(file), from, date, at: Date.parse(String(date ?? '').replace(/\s+at\s+/i, ' ')), text, ids: orderIds(text) };
 }
 
 // Works out the deadline, and records in plain words how it got there, so the
@@ -747,9 +793,11 @@ export function scanFile(file) {
   const { headers, body } = parseEmail(fs.readFileSync(file, 'utf8'));
   const text = `${headers.subject ?? ''}\n${body}`;
   const kinds = SIGNALS.filter(([, re]) => re.test(text)).map(([k]) => k);
+  // No order, no trial, but it changes a store's return or price-adjustment terms.
+  if (!kinds.length && (TERMS.return.test(text) || TERMS.price_adjust.test(text))) kinds.push('terms_change');
   if (!kinds.length) return null;
   const amounts = [...new Set(text.match(/(?:[$€£₹]|USD\s?)\s?\d[\d,]*(?:\.\d{2})?/g) ?? [])].slice(0, 6);
-  const orders = [...new Set([...text.matchAll(/order\s*(?:#|no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/gi)].map((m) => m[1]))];
+  const orders = orderIds(text);
   const dates = [...new Set(text.match(/\b(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?)\b/g) ?? [])].slice(0, 6);
   return {
     file: path.basename(file),
@@ -778,7 +826,7 @@ function cmdScan(args) {
   // Remember where the emails are, so add can check quoted evidence against them,
   // and what was found, so add and digest can point out anything that was never tracked.
   ledger.scan_dir = path.resolve(dir);
-  ledger.last_scan = result.results.filter((h) => !h.looks_like.includes('possible_price_drop') || h.suggested_item).map((h) => ({
+  ledger.last_scan = result.results.filter((h) => !h.looks_like.includes('terms_change') && (!h.looks_like.includes('possible_price_drop') || h.suggested_item)).map((h) => ({
     file: h.file, merchant: senderName(h.from), from: h.from, subject: h.subject, kind: primaryKind(h),
     order_ids: h.order_ids, amount: h.suggested_item?.amount != null ? money(h.suggested_item.amount - h.suggested_item.current_price) : h.amounts[0],
   }));
@@ -891,6 +939,14 @@ export function sweep(files, ledger) {
           : { hint: 'Marketing email from a merchant you bought from. If it shows a lower price for something you bought inside its price-adjustment window, add a price_adjust item with current_price.' }),
       });
     } else noise++;
+  }
+  // An email that changes a store's terms ("holiday returns now end Jan 10") with no order of its own
+  // applies to the earlier orders from that store. Say so, so the agent quotes it instead of the receipt.
+  for (const h of hits) {
+    if (h.order_ids.length || h.hint || !(TERMS.return.test(h.excerpt) || TERMS.price_adjust.test(h.excerpt))) continue;
+    const at = Date.parse(h.date ?? '');
+    const earlier = hits.filter((o) => o !== h && o.order_ids.length && domainRoot(o.from) === domainRoot(h.from) && Date.parse(o.date ?? '') < at);
+    if (earlier.length) h.hint = `Looks like a change to ${senderName(h.from)}'s terms, sent after ${earlier.map((o) => o.file).join(', ')}. If it changes the return or price-adjustment deadline for those orders, quote this email as the evidence ("source": "${h.file}"), not the receipt.`;
   }
   return { scanned: files.length, candidates: hits.length, ignored_as_noise: noise, results: hits };
 }

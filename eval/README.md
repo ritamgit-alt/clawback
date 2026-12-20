@@ -34,6 +34,15 @@ the 9 known items:
 The results are: correct, off by one day, wrong, missing, invented (a Quillfeather date), gave up (UNKNOWN for a
 date the email states), or unclear. Reminders are counted from each run's saved ledger.
 
+### Adversarial inbox
+
+[`adversarial-inbox`](adversarial-inbox) holds four more fictional emails from one store: a receipt
+promising returns until Jan 31, a later email moving that to Jan 10, a forwarded copy of the old
+receipt, and a second order with its own 14-day window. They test that `add` refuses the stale Jan 31
+quote (`EVIDENCE_STALE`), treats the forward by its original date, counts the forwarded lamp once and
+leaves the second order alone. Those checks run in `npm test`; this inbox has not been through the live
+model eval yet.
+
 ## Results
 
 | Folder | Code | Runs | Perfect | Items right | Invented |
