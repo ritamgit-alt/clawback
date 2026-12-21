@@ -15,7 +15,7 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 
 - **What it is:** an OpenClaw skill and agent that finds the money-back deadlines in your emails and receipt photos (return windows, free trials, price drops, rebates, missing refunds) and pings you on Telegram before each one, with the email already written.
 - **Does it work?** Same model, same fictional 11-email inbox, 10 runs each. A plain OpenClaw agent never got all 9 items right and never found the $349 return. Clawback got all 9 right in 8 runs and found the $349 return in all 10.
-- **Since I posted:** readers in the comments asked six hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
+- **Since I posted:** readers in the comments asked seven hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
 - **Try it in one command:** `npx github:ritamgit-alt/clawback` runs the whole flow on the fictional inbox. No install, no API key, no model. Or watch the [demo video](#demo) (under 3 minutes).
 
 ![A plain OpenClaw agent vs Clawback, same model, same inbox, 10 runs each: perfect runs 0 of 10 vs 8 of 10, items right 67 of 90 vs 88 of 90, found the $349 return 0 of 10 vs 10 of 10, invented a deadline 0 vs 0, set reminders 0 of 10 vs 10 of 10](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/results.png)
@@ -172,8 +172,11 @@ The comments turned into a test plan. Each question came from a reader, and each
 | Hard rule, or a prompt instruction? (Abdullah) | The third run copied the item line, which didn't have the note | **1.2.1:** "⚠️ date moved" is in the CLI's own item line and Telegram reminder, written with no model |
 | A date that moves twice? (Abdullah) | One note, no stacking, but the first date was gone | **1.2.2:** the why keeps the whole trail |
 | The store's policy page changes after you buy? (Debashish) | It saved the day it read the page, but never showed it | **1.2.3:** the why says "read Sun, Dec 27", and tracked items keep the words they were added under |
+| A vague "we've extended returns" email that doesn't name your order? (Abdullah) | It would take the later date on trust | **1.2.4:** the earlier date holds, and the agent asks you whether the email covers your order |
 
-One held without a change: a date that moves *later* (Jan 10 out to Jan 25) reads the same way.
+One held without a change: a date that moves *later* (Jan 10 out to Jan 25), from an email that names the order, reads the same way.
+
+![Real Clawback CLI output in three steps. 1: the agent quotes a lamp receipt that says returns until Jan 31, and the CLI refuses it as EVIDENCE_STALE because a later store email talks about returns. 2: it quotes the newer email, and the item is added with "14 days left (by Sun, Jan 10), date moved from Jan 31 by a later email", and a why line that quotes both emails. 3: on Jan 10 the reminder job, with no model, says "Last day to return it" with the same date-moved note](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/date-moved.png)
 
 ## Track
 
