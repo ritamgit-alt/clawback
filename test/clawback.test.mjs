@@ -232,6 +232,27 @@ test('CLI: taught policy is used next time, citing the store\'s words', () => {
   assert.match(r.stdout, /the store's policy says: "Returns accepted within 60 days\.", https:\/\/nowhere\.example\/returns/);
 });
 
+// A store can change its policy page after you buy. The item keeps the words it was added under, with
+// the day they were read; a later page only applies to what you buy after it.
+test('CLI: a deadline from a policy page says when the page said it, and keeps that after the page changes', () => {
+  run(['policy-set', 'Nowhere Co', '--days', '60', '--source', 'https://nowhere.example/returns', '--evidence', 'Returns accepted within 60 days.']);
+  const first = run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Nowhere Co', order_id: 'NW-1', purchase_date: '2026-12-20', amount: 10 }), '--json']);
+  assert.equal(first.status, 0, first.stderr);
+  const lamp = JSON.parse(first.stdout).added[0];
+  assert.match(lamp.deadline_basis, /"Returns accepted within 60 days\.", https:\/\/nowhere\.example\/returns, read Sun, Dec 27\)/);
+  // A week later the page says 30 days.
+  process.env.CLAWBACK_TODAY = '2027-01-03';
+  try {
+    run(['policy-set', 'Nowhere Co', '--days', '30', '--source', 'https://nowhere.example/returns', '--evidence', 'Returns accepted within 30 days.']);
+    const kept = JSON.parse(run(['list', '--json']).stdout).find((i) => i.order_id === 'NW-1');
+    assert.equal(kept.deadline, lamp.deadline);
+    assert.equal(kept.deadline_basis, lamp.deadline_basis);
+    const later = JSON.parse(run(['add', '--data', JSON.stringify({ kind: 'return', merchant: 'Nowhere Co', order_id: 'NW-2', purchase_date: '2027-01-02', amount: 5 }), '--json']).stdout).added[0];
+    assert.equal(later.deadline, '2027-02-01');
+    assert.match(later.deadline_basis, /within 30 days\.", https:\/\/nowhere\.example\/returns, read Sun, Jan 3\)/);
+  } finally { process.env.CLAWBACK_TODAY = '2026-12-27'; }
+});
+
 test('CLI: policy-set refuses a guessed window, even with a plausible link', () => {
   // Seen in a live run: the model "taught" 30 days with the email's returns-page link as the source.
   const guess = run(['policy-set', 'Quillfeather Outfitters', '--days', '30', '--source', 'quillfeather.example/returns']);

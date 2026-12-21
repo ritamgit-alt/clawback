@@ -116,7 +116,7 @@ Reminders go to the chat you last talked to Clawback on. To pin them to one chat
 ## Tests
 
 ```bash
-npm test   # node --test, 34 tests, no dependencies
+npm test   # node --test, 35 tests, no dependencies
 ```
 
 They cover deadline math (holiday windows that wrap New Year, trials, month-end warranties),

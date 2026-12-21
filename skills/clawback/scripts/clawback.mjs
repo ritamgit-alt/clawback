@@ -286,7 +286,8 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
   const policy = findPolicy(it.merchant);
   const cite = !policy ? ''
     : policy.origin !== 'taught' ? ` (known policy${policy.source ? `: ${policy.source}` : ''})`
-    : policy.evidence ? ` (the store's policy says: "${policy.evidence}"${policy.source ? `, ${policy.source}` : ''})`
+    // The page can change later, so the why (saved with the item) says when it said this.
+    : policy.evidence ? ` (the store's policy says: "${policy.evidence}"${policy.source ? `, ${policy.source}` : ''}${policy.learned_at ? `, read ${pretty(policy.learned_at)}` : ''})`
     : /^user\b/i.test(policy.source ?? '') ? ` (you told me${policy.user_said ? `: "${policy.user_said}"` : ''})`
     : ` (policy you taught me${policy.source ? `: ${policy.source}` : ''})`;
 
