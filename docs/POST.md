@@ -16,7 +16,7 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 - **What it is:** an OpenClaw skill and agent that finds the money-back deadlines in your emails and receipt photos (return windows, free trials, price drops, rebates, missing refunds) and pings you on Telegram before each one, with the email already written.
 - **Does it work?** Same model, same fictional 11-email inbox, 10 runs each. A plain OpenClaw agent never got all 9 items right and never found the $349 return. Clawback got all 9 right in 8 runs and found the $349 return in all 10.
 - **Since I posted:** readers in the comments asked six hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
-- **See it:** the [demo video](#demo) (under 3 minutes), or `npm test` with no API key.
+- **Try it in one command:** `npx github:ritamgit-alt/clawback` runs the whole flow on the fictional inbox. No install, no API key, no model. Or watch the [demo video](#demo) (under 3 minutes).
 
 ![A plain OpenClaw agent vs Clawback, same model, same inbox, 10 runs each: perfect runs 0 of 10 vs 8 of 10, items right 67 of 90 vs 88 of 90, found the $349 return 0 of 10 vs 10 of 10, invented a deadline 0 vs 0, set reminders 0 of 10 vs 10 of 10](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/results.png)
 
@@ -37,6 +37,20 @@ None of these is hard. They're just **deadlines buried in emails**, and nobody t
 **Clawback** is an OpenClaw agent that does. Send it a photo of a receipt or an order email, or point it at a whole exported inbox. It pulls out every money-back deadline, works out the exact date from the store's policy, remembers it, and pings you on Telegram 7 days before, 2 days before, and the morning of. Each ping comes with the return or cancellation email already written. When you're done it keeps score: **clawed back** vs. **still recoverable** vs. **lost**.
 
 ![A Clawback reminder in Telegram: "Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now?", then the reply "Yes, draft the Glimmerstream cancellation." and the drafted email](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/telegram-reminder.png)
+
+### What it saves you
+
+On the 11-email demo inbox, one message ("sweep my December emails") and one answer (the store policy it didn't know) replace all of this:
+
+| Without Clawback | With Clawback |
+|---|---|
+| Open every email and look for return, trial or rebate terms | `scan` drops the newsletter and the work email and hands the agent 9 candidates |
+| Work out 10 deadlines by hand: returns, two trials, a price drop, a rebate, a late refund, a warranty | Code computes each date, with a `why:` line you can check |
+| Make 22 calendar reminders (a week before, 2 days before, the morning of) | Scheduled for you as OpenClaw automations |
+| Write the return or cancellation email when the day comes | Drafted when you say "yes, draft it" |
+| Remember what you sent back and what's still open | One scoreboard: clawed back, still recoverable, lost |
+
+In my 10 measured runs, a full sweep took a median of 56 seconds. After that, keeping watch costs nothing: each reminder runs without the model, in about 60 ms and zero tokens, and the model only wakes up when you answer.
 
 ## How it works
 
@@ -91,7 +105,9 @@ Everything in the demo is fictional: 11 emails from made-up stores on reserved `
 
 ## What testing it on a real gateway taught me
 
-Unit tests passed from the start. Running the real agent end to end, over and over, is what found the problems that mattered:
+Unit tests passed from the start. Running the real agent end to end, over and over, is what found the problems that mattered. The short list: reminders were burning a model turn each (now zero tokens), the model killed its own scheduling, and it found three different ways to slip in a guessed return window, which the CLI now blocks. Each fix has a test.
+
+{% details The six problems, and what fixed each %}
 
 1. **Reminders were burning a model turn each.** My first version ran every reminder as an agent turn. One reminder took 34 seconds and about 167k tokens on Gemini Flash-Lite while the model worked out its tools. Now each one is an OpenClaw command automation: about 60 ms, zero tokens. The model only wakes up when you reply.
 2. **The model killed its own scheduling.** `schedule --all` made one `openclaw automations create` call per reminder, about 2 seconds each. After 10 seconds the shell tool reported "still running", and the model killed the process to move on. Half the reminders were never created, and the ledger never recorded the half that were. Now jobs are created six at a time, the ledger is saved after every job (an interrupted run keeps what it made, and a rerun fills only the gaps), and the skill tells the model to wait.
@@ -100,7 +116,7 @@ Unit tests passed from the start. Running the real agent end to end, over and ov
 5. **It dropped an item it had found.** One Copperkettle email means two things: a $349 return and a $50 price drop. In one run the agent added the price drop and silently skipped the return. Now `scan` remembers what it found, and `add` and the digest list anything that nothing tracks yet, so the model adds it, asks you, or you tell it to ignore that email.
 6. **It found ways around fix 3, twice.** Two runs taught Clawback a 30-day Quillfeather window with `policy-set`, citing only a link to the store's returns page. So I made `policy-set` demand the page's own words. In the next 10 runs, 5 claimed instead that *the user* had said 30 (or 45) days, in a one-shot test where nobody had said anything. My own error message had offered that path ("`--source user` if the user said it"). Now no error offers it, the skill says an unknown policy is a normal outcome (list it as UNKNOWN and ask), and `--source user` needs the user's reply, quoted, with the number in it. The deadline then cites that quote, so a made-up one stands out.
 
-Each fix has a test (30 in all, no dependencies).
+{% enddetails %}
 
 ![The Clawback dashboard after the demo: $15.99 clawed back, $1,243.99 still recoverable, $0.00 lost](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/dashboard.png)
 
@@ -161,7 +177,11 @@ One held without a change: a date that moves *later* (Jan 10 out to Jan 25) read
 
 ## Track
 
-**All I Want for Clawmas.** It removes a recurring, everyday money headache that peaks right after the holidays, which is when people actually need it. It's practical: in a realistic December inbox it found $1,116.98 recoverable once I told it the one store policy it didn't know, it saves time (no spreadsheet, no calendar entries, no remembering), and it's easy to adopt (`./setup.sh`, then forward emails to a Telegram bot).
+**All I Want for Clawmas.** It removes a recurring, everyday money headache that peaks right after the holidays, which is when people actually need it.
+
+- **Practical:** on a realistic December inbox it found $1,116.98 recoverable, once I told it the one store policy it didn't know.
+- **Time saved:** one message replaces reading every email, working out 10 deadlines and making 22 calendar entries ([what it saves you](#what-it-saves-you)).
+- **Easy to adopt:** try it with one `npx` command and no API key, then `./setup.sh` and forward emails or receipt photos to a Telegram bot.
 
 ## Setup
 
@@ -169,7 +189,7 @@ Repo: https://github.com/ritamgit-alt/clawback (MIT)
 
 The skill alone is also on ClawHub: `openclaw skills install @ritamgit-alt/clawback-deadlines`, then start with "use the clawback skill…". For the dedicated agent, which uses it on every message, run `./setup.sh` from the repo.
 
-No login or API key is needed to try it: `npm test` and `demo/cli-walkthrough.sh` run the whole flow on the fictional inbox with no model. With OpenClaw and any model provider, `demo/live-demo.sh` runs it with the real agent.
+No login or API key is needed to try it: `npx github:ritamgit-alt/clawback` (nothing to install) or, in a clone, `npm test` and `demo/cli-walkthrough.sh` run the whole flow on the fictional inbox with no model. With OpenClaw and any model provider, `demo/live-demo.sh` runs it with the real agent.
 
 ```bash
 git clone https://github.com/ritamgit-alt/clawback && cd clawback

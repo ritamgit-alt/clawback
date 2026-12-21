@@ -5,9 +5,14 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/clawback.test.mjs",
     "demo": "demo/cli-walkthrough.sh"
+  },
+  "bin": {
+    "clawback": "bin/try.mjs"
   }
 }

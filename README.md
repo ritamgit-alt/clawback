@@ -11,6 +11,14 @@ price drops nobody claims, mail-in rebates nobody mails and refunds that never a
 every one of those deadlines from your emails or receipt photos and remembers them. It nudges you at
 the right moment with the return or cancellation email already written, and it keeps score.
 
+**Try it in one command, no install, no API key, no OpenClaw needed** (Node 22+, macOS/Linux/WSL):
+
+```bash
+npx github:ritamgit-alt/clawback
+```
+
+It runs the whole flow on a fictional 11-email inbox with no model, in a throwaway folder that's deleted afterwards.
+
 ▶️ **[Watch the 2¾-minute demo](https://youtu.be/tjyK5agm8tM)**: one real take on Telegram, with what the agent does behind the scenes ([how it was made](docs/VIDEO.md)).
 
 📝 **[The full write-up on DEV](https://dev.to/ritamgit_alt/a-fake-december-inbox-hid-111698-in-money-back-deadlines-a-plain-ai-agent-missed-349-of-it-10-3iia)**: how it works, what testing it on a real gateway taught me, and the eval against a plain agent. Entry for the DEV OpenClaw Challenge, Round 2.
@@ -98,7 +106,7 @@ item and shows the scoreboard. It uses its own ledger and pins "today" to Dec 27
 On Telegram instead: `demo/telegram-demo.sh` opens a live behind-the-scenes view while you send the
 5 messages in [docs/VIDEO.md](docs/VIDEO.md) to your bot. That's how the demo video was recorded.
 
-No OpenClaw handy? `demo/cli-walkthrough.sh` runs the same engine by hand: scan, add, the
+No OpenClaw handy? `npx github:ritamgit-alt/clawback` (or `demo/cli-walkthrough.sh` in a clone) runs the same engine by hand: scan, add, the
 unknown-policy stop, teaching the policy, digest, reminders (dry run), draft, done, stats, dashboard.
 
 ## CLI
