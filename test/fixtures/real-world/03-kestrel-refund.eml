@@ -1,0 +1,24 @@
+From: Kestrel & Co <orders@kestrel.example>
+To: you@example.com
+Subject: We are processing your refund
+Date: Sun, 20 Dec 2026 09:00:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_6804f871"
+
+--b1_6804f871
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+SWYgeW91ciByZXR1cm4gZnVsZmlsbHMgYWxsIHJlcXVpcmVtZW50cyBvZiBvdXIgcmV0dXJuIHBv
+bGljeSwgeW91IHdpbGwgcmVjZWl2ZSB0aGUgcmVmdW5kIHRvIHRoZSBzYW1lIHBheW1lbnQgbWV0
+aG9kIHlvdSB1c2VkIHRvIHBsYWNlIHRoZSBvcmRlci4gSWYgeW91IGhhdmVuJ3QgcmVjZWl2ZWQg
+aXQgd2l0aGluIHRoZSBuZXh0IDE0IGRheXMsIHBsZWFzZSByZWFjaCBvdXQgdG8gY3VzdG9tZXIg
+c2VydmljZS4=
+--b1_6804f871
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGgxPllvdXIgcmV0dXJuIGhhcyBhcnJpdmVkIGF0IG91ciB3YXJlaG91c2U8L2gxPjxoMj5Zb3Vy
+IHJlZnVuZCBpcyBvbiB0aGUgd2F5PC9oMj48dGFibGU+PHRyPjx0ZD5PcmRlciBudW1iZXI6IDc3
+MTIwMDQ0NTU8L3RkPjwvdHI+PC90YWJsZT4=
+--b1_6804f871--

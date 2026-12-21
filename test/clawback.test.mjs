@@ -556,3 +556,54 @@ test('CLI: import splits a mailbox export into recent .eml files that scan can r
   assert.match(run(['import', apple, '--to', path.join(process.env.CLAWBACK_HOME, 'a'), '--days', '1000']).stdout, /Imported 4 of 4 emails/);
   assert.equal(run(['import', path.join(REAL, '01-brightloom-trial.eml')]).status, 2); // not an mbox
 });
+
+// test/fixtures/real-world: fictional look-alikes of what a real inbox showed (a long plan email with the
+// trial deadline far down, an order whose plain part leaves out what the HTML says, European prices and
+// day-first dates, a refund said only in the HTML, a long order number with no "number" before it).
+const WORLD = path.join(ROOT, 'test/fixtures/real-world');
+
+test('European prices are read with a decimal comma', () => {
+  for (const [v, n] of [['€ 24,99', 24.99], ['22,49 €', 22.49], ['1.234,56 €', 1234.56], ['$1,234.56', 1234.56], ['24.99', 24.99], ['1,234', 1234], ['18.99€', 18.99], ['$15.99', 15.99]])
+    assert.equal(cb.parseMoney(v), n, v);
+  const { item } = cb.addItem(fresh(), { kind: 'return', merchant: 'Kestrel & Co', amount: '€ 24,99', currency: 'EUR', purchase_date: '21.12.2026', return_days: 30, evidence: 'within 30 days after your receipt' });
+  assert.equal(item.amount, 24.99);
+  assert.equal(item.purchase_date, '2026-12-21'); // day-first date
+  assert.equal(item.deadline, '2027-01-20');
+});
+
+test('a long real-world email shows the agent its deadline lines, not just its opening', () => {
+  const plan = cb.scanFile(path.join(WORLD, '01-lumora-plan.eml'));
+  assert.ok(plan.excerpt.length <= 900);
+  assert.match(plan.excerpt, /free trial period ends on February 14, 2027/); // far below the first 900 characters
+  assert.doesNotMatch(plan.excerpt, /https?:\/\//); // tracking links don't eat the space
+  const order = cb.scanFile(path.join(WORLD, '02-kestrel-order.eml'));
+  assert.match(order.excerpt, /within 30 days after your receipt of the parcel/); // cut around it, inside a long paragraph
+  assert.deepEqual(order.order_ids, ['8812345678']); // only in the HTML part
+  assert.deepEqual(order.dates_mentioned, ['21/12/2026']);
+  assert.ok(order.amounts.includes('€ 24,99') && order.amounts.includes('22,49 €'));
+  // A short email is still shown whole, exactly as before.
+  const raw = cb.scanFile(path.join(INBOX, '02-glimmerstream-trial.eml'));
+  assert.ok(raw.excerpt.length < 900 && !raw.excerpt.endsWith('…'));
+});
+
+test('a refund in progress, and order numbers and dates as real stores write them', () => {
+  const refund = cb.scanFile(path.join(WORLD, '03-kestrel-refund.eml'));
+  assert.ok(refund.looks_like.includes('refund_pending'));
+  assert.deepEqual(refund.order_ids, ['7712004455']);
+  const sweep = JSON.parse(run(['scan', WORLD]).stdout);
+  assert.equal(sweep.results.find((h) => h.file === '03-kestrel-refund.eml')?.looks_like[0], 'refund_pending');
+  const delivered = cb.scanFile(path.join(WORLD, '04-orbit-delivered.eml'));
+  assert.deepEqual(delivered.order_ids, ['0412007719934500218-5521907']);
+  assert.deepEqual(delivered.dates_mentioned, ['09.11.2026']);
+  // A label followed by another label is not an order number.
+  assert.deepEqual(cb.scanFile(path.join(WORLD, '02-kestrel-order.eml')).order_ids.includes('Order'), false);
+});
+
+test('a ledger of euro items totals in euros', () => {
+  const l = fresh();
+  cb.addItem(l, { kind: 'return', merchant: 'Kestrel & Co', amount: '€ 24,99', currency: 'EUR', purchase_date: '2026-12-21', return_days: 30, evidence: 'within 30 days after your receipt' });
+  assert.equal(cb.ledgerCurrency(l), 'EUR');
+  assert.match(cb.digest(l, '2026-12-21'), /€24\.99 still recoverable/);
+  cb.addItem(l, { kind: 'return', merchant: 'Fernwick', amount: 10, currency: 'USD', purchase_date: '2026-12-21', return_days: 30, evidence: 'within 30 days' });
+  assert.equal(cb.ledgerCurrency(l), 'USD'); // mixed: falls back, as before
+});

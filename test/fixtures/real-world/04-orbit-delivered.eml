@@ -1,0 +1,17 @@
+From: =?utf-8?B?T3JiaXQgV2VhciDinJM=?= <noreply@orbitwear.example>
+To: you@example.com
+Subject: Your order has been delivered
+Date: Thu, 17 Dec 2026 15:00:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_ffa826e"
+
+--b1_ffa826e
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+WW91ciBvcmRlciBoYXMgYmVlbiBkZWxpdmVyZWRIZWxsbyEKWW91ciBvcmRlciAwNDEyMDA3NzE5
+OTM0NTAwMjE4LTU1MjE5MDcgaGFzIGJlZW4gZGVsaXZlcmVkLgpEZWxpdmVyZWQgb24wOS4xMS4y
+MDI2Cmh0dHBzOi8vdHJhY2subHVtb3JhLmV4YW1wbGUvdjEvZW1haWwtbGluay10cmFja2luZy9h
+SFIwY0hNNkx5OXNkVzF2Y21FdVpYaGhiWEJzWlM5d2JHRnVjejkxZEcxZmMyOTFjbU5sUFdWdFlX
+bHM=
+--b1_ffa826e--

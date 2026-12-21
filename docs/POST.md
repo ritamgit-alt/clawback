@@ -198,7 +198,7 @@ No login or API key is needed to try it: `npx github:ritamgit-alt/clawback` (not
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 39 tests, no dependencies
+npm test                      # 43 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
 demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```
@@ -206,6 +206,8 @@ demo/live-demo.sh             # the whole story with the real agent (fictional d
 Works with any model provider OpenClaw supports. Built and tested end to end on OpenClaw 2026.12.16 with Google Gemini (Flash-Lite). A stronger tool-calling model makes the conversation smoother.
 
 **On your own inbox:** the demo emails are plain text, but real ones aren't, so Clawback decodes email the way mail clients write it: multipart MIME, base64, quoted-printable, HTML-only receipts, Windows-1252 and emoji subjects. Download a few emails from Gmail (*Download message*), or export a whole mailbox with Google Takeout or Apple Mail and say "import my mailbox at …": `import` streams the `.mbox`, keeps the last 120 days and hands them to the sweep. The tests cover each of those formats ([how to use it on your inbox](https://github.com/ritamgit-alt/clawback#use-it-on-your-own-inbox)).
+
+**Then I ran it on my own inbox.** Five real emails: two subscription trials and three store emails. It caught both trials, and it found five bugs the made-up emails never had. It read `€ 24,99` as 2,499. A trial deadline sat at character 1,279, past the excerpt the agent reads. It took a "your refund is on the way" email for a return. It missed order numbers and day-first dates like `17.12.2026`. And a ledger of euro items totalled in dollars. All five are fixed in 1.3.1, with made-up look-alike emails in the tests. My real ones stay on my laptop.
 
 **Privacy and limits:**
 - Your ledger, the policies you teach it and any imported emails stay in `~/.clawback` on your machine.

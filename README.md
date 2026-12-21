@@ -101,6 +101,22 @@ quoted-printable bodies, HTML-only receipts, common charsets (UTF-8, Windows-125
   change it) and writes them to `~/.clawback/inbox` for the sweep.
 - **One at a time:** forward or paste an order email to the bot, or send a photo of the receipt.
 
+**Tested on a real inbox.** I ran the sweep on five of my own emails: two subscription trials and three
+store emails (an order, a refund, a delivery). It caught both trials, but it also showed five things the
+made-up emails never had, all fixed in 1.3.1:
+
+- European prices: `€ 24,99` was read as 2,499. A decimal comma is now understood.
+- The key sentence sits far down: one trial deadline was at character 1,279 and a "30 days" return rule at
+  4,469, past the 900-character excerpt the agent reads. The excerpt now keeps the opening plus every line
+  that states a trial, a refund, a window, a date or an amount, cut around the words that matter, with
+  tracking links removed.
+- A "your refund is on the way" email was taken for a return. It's now a refund to chase.
+- Order numbers (a long number right after "Your order", or one only in the HTML version) and day-first dates (`17.12.2026`,
+  `21/12/2026`) were missed. Both are read now.
+- A ledger of euro items totalled in dollars. Totals now use the items' currency.
+
+Those emails stay private. The tests use made-up look-alikes in `test/fixtures/real-world/`.
+
 ## Privacy and limits
 
 - **Your data stays on your machine.** The ledger, the policies you teach it and imported emails live in
@@ -150,7 +166,7 @@ Reminders go to the chat you last talked to Clawback on. To pin them to one chat
 ## Tests
 
 ```bash
-npm test   # node --test, 39 tests, no dependencies
+npm test   # node --test, 43 tests, no dependencies
 ```
 
 They cover deadline math (holiday windows that wrap New Year, trials, month-end warranties),

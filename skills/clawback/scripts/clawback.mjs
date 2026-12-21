@@ -55,6 +55,12 @@ function parseDate(v, field) {
   if (v == null || v === '') return undefined;
   const s = String(v).trim();
   if (isDate(s)) return s;
+  // European day-first dates: 17.12.2026 always, and 21/12/2026 when the first number can't be a month.
+  const dm = s.match(/^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/);
+  if (dm && (dm[2] === '.' || Number(dm[1]) > 12)) {
+    const iso = `${dm[4]}-${dm[3].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
+    if (isDate(iso)) return iso;
+  }
   const t = Date.parse(s);
   if (Number.isNaN(t)) throw new CbError('BAD_DATE', `Can't read ${field} "${s}". Use YYYY-MM-DD.`);
   const d = new Date(t);
@@ -63,10 +69,15 @@ function parseDate(v, field) {
 
 // ───────────────────────────── money ─────────────────────────────
 
-function parseMoney(v) {
+// "$1,234.56", "€ 24,99", "1.234,56 €", "24.99": the last separator followed by exactly two digits is
+// the decimal point. A lone comma before three digits ("1,234") is a thousands separator.
+export function parseMoney(v) {
   if (v == null || v === '') return undefined;
   if (typeof v === 'number') return Math.round(v * 100) / 100;
-  const n = Number(String(v).replace(/[^0-9.\-]/g, ''));
+  let t = String(v).replace(/[^0-9.,\-]/g, '');
+  const dec = t.match(/[.,](\d{2})$/);
+  t = dec ? `${t.slice(0, -3).replace(/[.,]/g, '')}.${dec[1]}` : t.replace(/,/g, '');
+  const n = Number(t);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : undefined;
 }
 const SYMBOL = { USD: '$', CAD: 'CA$', AUD: 'A$', EUR: '€', GBP: '£', INR: '₹', JPY: '¥' };
@@ -217,7 +228,11 @@ const TERMS = {
   price_adjust: /price (protection|adjustment|match|guarantee)|refund the difference/i,
 };
 
-const orderIds = (text) => [...new Set([...String(text).matchAll(/order\s*(?:#|no\.?|number)\s*:?\s*([A-Z0-9][A-Z0-9-]{4,})/gi)].map((m) => m[1]))];
+const orderIds = (text) => [...new Set([
+  ...[...String(text).matchAll(/order\s*(?:#|no\.?|number|id)\s*[:.]?\s*((?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{4,})/gi)].map((m) => m[1]),
+  // "Your order 0412007719934500218-5521907 has been delivered": a long number right after "order".
+  ...[...String(text).matchAll(/\border\s+([0-9][0-9-]{5,}[0-9])\b/gi)].map((m) => m[1]),
+])];
 
 // Emails in the same folder, from the same store, sent after this one (or before it, with earlier),
 // that talk about the same terms, newest first. An email about a different order doesn't count: its terms
@@ -438,6 +453,13 @@ const atStakeTotal = (items) => {
   return sum;
 };
 
+// The currency totals are shown in: the one every item shares (a ledger of euro items shouldn't total
+// in dollars), else the ledger's default (USD).
+export function ledgerCurrency(ledger) {
+  const used = new Set(ledger.items.map((i) => i.currency).filter(Boolean));
+  return used.size === 1 ? [...used][0] : (ledger.currency ?? 'USD');
+}
+
 export function totals(ledger) {
   const t = { recoverable: 0, recovered: 0, lost: 0, open: 0, done: 0, missed: 0, skipped: 0 };
   for (const it of ledger.items) {
@@ -556,7 +578,7 @@ function cmdDue(args) {
 export function digest(ledger, now = today(), { within = 14 } = {}) {
   const newlyMissed = refresh(ledger, now);
   const t = totals(ledger);
-  const cur = ledger.currency ?? 'USD';
+  const cur = ledgerCurrency(ledger);
   const open = ledger.items.filter((i) => i.status === 'open').sort((a, b) => a.deadline.localeCompare(b.deadline));
   const groups = { overdue: [], today: [], soon: [], week: [], later: [] };
   for (const it of open) groups[bucket(it, now)].push(it);
@@ -617,8 +639,8 @@ async function cmdClose(args, status) {
   saveLedger(ledger);
   const t = totals(ledger);
   const tail = cancelled ? ` (${cancelled} reminder${cancelled === 1 ? '' : 's'} cancelled)` : '';
-  if (status === 'done') print(`✅ ${it.id} done — ${money(it.recovered, it.currency)} clawed back. Total recovered: ${money(t.recovered, ledger.currency)}.${tail}`);
-  else print(`👍 ${it.id} skipped (keeping it). ${money(t.recoverable, ledger.currency)} still recoverable.${tail}`);
+  if (status === 'done') print(`✅ ${it.id} done — ${money(it.recovered, it.currency)} clawed back. Total recovered: ${money(t.recovered, ledgerCurrency(ledger))}.${tail}`);
+  else print(`👍 ${it.id} skipped (keeping it). ${money(t.recoverable, ledgerCurrency(ledger))} still recoverable.${tail}`);
 }
 
 // OpenClaw drops a scheduled job's output when it is exactly this token.
@@ -886,7 +908,18 @@ function mimeText(headers, body, depth = 0) {
       .map((p) => splitHead(p.replace(/^\r?\n/, ''))).filter((p) => p.hasHead || p.body.trim())
       .map((p) => ({ type: (p.headers['content-type'] ?? 'text/plain').split(';')[0].trim().toLowerCase(), text: mimeText(p.headers, p.body, depth + 1) }))
       .filter((p) => p.text.trim());
-    if (type === 'multipart/alternative') return (parts.find((p) => p.type === 'text/plain' && p.text.trim().length > 40) ?? parts.at(-1) ?? { text: '' }).text;
+    if (type === 'multipart/alternative') {
+      // Read the plain version first, then add any line from the HTML version it doesn't have: some
+      // stores (H&M) leave the order number and "your refund is on the way" out of the plain part.
+      // Short lines (an order number in its own table cell) are kept even when the plain part mentions
+      // them, since it may do so only inside a tracking link.
+      const plain = parts.find((p) => p.type === 'text/plain' && p.text.trim().length > 40);
+      const rich = parts.filter((p) => p !== plain && p.type !== 'text/plain');
+      if (!plain) return (parts.at(-1) ?? { text: '' }).text;
+      const have = squash(plain.text.replace(/\s+/g, ' '));
+      const extra = rich.flatMap((p) => tidy(p.text).split('\n')).filter((l) => l.trim().length > 2 && (l.trim().length < 25 || !have.includes(squash(l))));
+      return [plain.text, ...new Set(extra)].join('\n');
+    }
     return parts.map((p) => p.text).join('\n');
   }
   if (type === 'message/rfc822') {
@@ -929,10 +962,44 @@ const SIGNALS = [
   ['trial', /free trial|trial (ends|period|expires)|will (automatically )?renew|renews on|auto-?renew/i],
   ['price_adjust', /price (protection|adjustment|match|guarantee)/i],
   ['rebate', /rebate/i],
-  ['refund_pending', /refund (is|has been)? ?(being processed|initiated|issued|on its way)|we('ve| have) received your return|return (received|processed)/i],
+  ['refund_pending', /refund (is|has been)? ?(being processed|initiated|issued|on (its|the) way)|(processing|issued) your refund|we('ve| have) received your return|return (received|processed)|return has (arrived|been received)/i],
   ['warranty', /warranty|guarantee period/i],
   ['return', /order (confirmation|#|number|no)|thanks for your (order|purchase)|receipt|your order|order total|return (policy|window|by)/i],
 ];
+
+// Dates as stores write them: "Jan 31, 2027", "2027-01-31", and day-first "17.12.2026", "21/12/2026",
+// "17 December 2026".
+const DATE_RE = /\b(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?)\b/g;
+const DATE_DAY_FIRST = /(?<!\d)(?:\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4})(?!\d)/g;
+const datesIn = (text) => [...new Set([...(text.match(DATE_RE) ?? []), ...(text.match(DATE_DAY_FIRST) ?? [])])].slice(0, 6);
+const amountsIn = (text) => [...new Set([
+  ...(text.match(/(?:[$€£₹]|USD\s?)\s?\d[\d,]*(?:\.\d{2})?/g) ?? []),
+  ...(text.match(/(?<![\d.,])\d[\d.,]*\d\s?(?:€|EUR\b)/g) ?? []), // "18.99€", "5,99 €"
+])].slice(0, 6);
+
+// What the agent reads of each email. A short email is shown whole. A long one (real store emails run to
+// thousands of characters, with the deadline far down) gets its opening plus every line that mentions a
+// trial, a return, a refund, a date, an amount or an order, and loses its long tracking links.
+const KEY_LINE = new RegExp([...SIGNALS.map(([, re]) => re.source), DATE_RE.source, DATE_DAY_FIRST.source, '[$€£₹]\\s?\\d', '\\d\\s?€', '\\b\\d+ days?\\b', 'cancel', 'refund'].join('|'), 'i');
+const DEADLINE_LINE = /trial|renew|cancel|refund|rebate|warranty|price (protection|adjustment|match)|\b\d+ days?\b|\buntil\b|\bby (?:\w+ )?\d|deadline|expire/i;
+export function excerptOf(body, max = 900) {
+  if (body.length <= max) return body;
+  const lines = body.replace(/\(?<?https?:\/\/[^\s)>]{30,}>?\)?/g, '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out = [];
+  let used = 0;
+  const add = (l) => { if (used + l.length + 1 > max || out.includes(l)) return; out.push(l); used += l.length + 1; };
+  // A long paragraph is cut around what matters in it ("…within 30 days after your receipt…"), not at its start.
+  const cut = (l, re) => {
+    if (l.length <= 300) return l;
+    const at = re ? Math.max(0, (l.search(re) ?? 0) - 120) : 0;
+    return `${at ? '…' : ''}${l.slice(at, at + 300)}…`;
+  };
+  for (const l of lines) { if (used > max / 3) break; add(cut(l)); }
+  // Lines that state a deadline come first, then the rest (amounts, dates, order numbers).
+  for (const l of lines) if (DEADLINE_LINE.test(l)) add(cut(l, DEADLINE_LINE));
+  for (const l of lines) if (KEY_LINE.test(l)) add(cut(l, KEY_LINE));
+  return out.join('\n');
+}
 
 export function scanFile(file) {
   const { headers, body } = parseEmail(fs.readFileSync(file, 'utf8'));
@@ -941,9 +1008,9 @@ export function scanFile(file) {
   // No order, no trial, but it changes a store's return or price-adjustment terms.
   if (!kinds.length && (TERMS.return.test(text) || TERMS.price_adjust.test(text))) kinds.push('terms_change');
   if (!kinds.length) return null;
-  const amounts = [...new Set(text.match(/(?:[$€£₹]|USD\s?)\s?\d[\d,]*(?:\.\d{2})?/g) ?? [])].slice(0, 6);
+  const amounts = amountsIn(text);
   const orders = orderIds(text);
-  const dates = [...new Set(text.match(/\b(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:, \d{4})?)\b/g) ?? [])].slice(0, 6);
+  const dates = datesIn(text);
   return {
     file: path.basename(file),
     from: headers.from,
@@ -953,7 +1020,7 @@ export function scanFile(file) {
     amounts,
     order_ids: orders,
     dates_mentioned: dates,
-    excerpt: body.slice(0, 900),
+    excerpt: excerptOf(body),
   };
 }
 
@@ -1118,7 +1185,7 @@ export function sweep(files, ledger) {
       hits.push({
         file: path.basename(f), from: headers.from, subject: headers.subject, date: headers.date,
         looks_like: ['possible_price_drop'], amounts: [...new Set(amounts)].slice(0, 6), order_ids: [], dates_mentioned: [],
-        excerpt: body.slice(0, 900), already_tracked: tracked.has(path.basename(f)),
+        excerpt: excerptOf(body), already_tracked: tracked.has(path.basename(f)),
         ...(suggested
           ? { suggested_item: suggested, hint: `Price drop on something you bought: ${suggested.item} was ${money(suggested.amount)}, now ${money(suggested.current_price)}. Add suggested_item as it is; the CLI checks the store's price-adjustment window.` }
           : { hint: 'Marketing email from a merchant you bought from. If it shows a lower price for something you bought inside its price-adjustment window, add a price_adjust item with current_price.' }),
@@ -1142,7 +1209,7 @@ function cmdStats(args) {
   saveLedger(ledger);
   const t = totals(ledger);
   if (args.json) return print(t);
-  const cur = ledger.currency ?? 'USD';
+  const cur = ledgerCurrency(ledger);
   print(
     `🦞 Clawback scoreboard\n  Clawed back:  ${money(t.recovered, cur)} (${t.done ?? 0} done)\n  Recoverable:  ${money(t.recoverable, cur)} (${t.open ?? 0} open)\n  Lost:         ${money(t.lost, cur)} (${t.missed ?? 0} missed)\n  Kept on purpose: ${t.skipped ?? 0}`,
   );
@@ -1200,7 +1267,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function dashboardHTML(ledger, now = today()) {
   refresh(ledger, now);
   const t = totals(ledger);
-  const cur = ledger.currency ?? 'USD';
+  const cur = ledgerCurrency(ledger);
   const open = ledger.items.filter((i) => i.status === 'open').sort((a, b) => a.deadline.localeCompare(b.deadline));
   const closed = ledger.items.filter((i) => i.status !== 'open').sort((a, b) => (b.closed_at ?? '').localeCompare(a.closed_at ?? ''));
   const tone = { overdue: '#b42318', today: '#b42318', soon: '#c4320a', week: '#a15c07', later: '#3b6b3b' };
