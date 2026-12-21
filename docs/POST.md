@@ -16,6 +16,7 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 - **What it is:** an OpenClaw skill and agent that finds the money-back deadlines in your emails and receipt photos (return windows, free trials, price drops, rebates, missing refunds) and pings you on Telegram before each one, with the email already written.
 - **Does it work?** Same model, same fictional 11-email inbox, 10 runs each. A plain OpenClaw agent never got all 9 items right and never found the $349 return. Clawback got all 9 right in 8 runs and found the $349 return in all 10.
 - **Since I posted:** readers in the comments asked seven hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
+- **Then I tested it on my own inbox:** five real emails turned up five bugs the made-up ones never had, like reading `€ 24,99` as 2,499. All fixed in 1.3.1 ([what broke](#setup)).
 - **Try it in one command:** `npx github:ritamgit-alt/clawback` runs the whole flow on the fictional inbox. No install, no API key, no model. Or watch the [demo video](#demo) (under 3 minutes).
 
 ![A plain OpenClaw agent vs Clawback, same model, same inbox, 10 runs each: perfect runs 0 of 10 vs 8 of 10, items right 67 of 90 vs 88 of 90, found the $349 return 0 of 10 vs 10 of 10, invented a deadline 0 vs 0, set reminders 0 of 10 vs 10 of 10](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/results.png)
