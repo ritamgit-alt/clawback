@@ -11,6 +11,15 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 
 *This is a submission for the [OpenClaw Challenge: Round 2](https://dev.to/challenges/openclaw-2026-12-16).*
 
+**The short version**
+
+- **What it is:** an OpenClaw skill and agent that finds the money-back deadlines in your emails and receipt photos (return windows, free trials, price drops, rebates, missing refunds) and pings you on Telegram before each one, with the email already written.
+- **Does it work?** Same model, same fictional 11-email inbox, 10 runs each. A plain OpenClaw agent never got all 9 items right and never found the $349 return. Clawback got all 9 right in 8 runs and found the $349 return in all 10.
+- **Since I posted:** readers in the comments asked six hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
+- **See it:** the [demo video](#demo) (under 3 minutes), or `npm test` with no API key.
+
+![A plain OpenClaw agent vs Clawback, same model, same inbox, 10 runs each: perfect runs 0 of 10 vs 8 of 10, items right 67 of 90 vs 88 of 90, found the $349 return 0 of 10 vs 10 of 10, invented a deadline 0 vs 0, set reminders 0 of 10 vs 10 of 10](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/results.png)
+
 ## What it does
 
 Last month two free trials got me. I signed up for Bolt Food's and Revolut's, forgot about both, and only noticed when €5 and €7 left my account. Not a disaster, but nothing was watching those dates, and that's the whole problem.
@@ -26,6 +35,8 @@ After the holidays those dates are everywhere:
 None of these is hard. They're just **deadlines buried in emails**, and nobody tracks them.
 
 **Clawback** is an OpenClaw agent that does. Send it a photo of a receipt or an order email, or point it at a whole exported inbox. It pulls out every money-back deadline, works out the exact date from the store's policy, remembers it, and pings you on Telegram 7 days before, 2 days before, and the morning of. Each ping comes with the return or cancellation email already written. When you're done it keeps score: **clawed back** vs. **still recoverable** vs. **lost**.
+
+![A Clawback reminder in Telegram: "Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now?", then the reply "Yes, draft the Glimmerstream cancellation." and the drafted email](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/telegram-reminder.png)
 
 ## How it works
 
@@ -132,6 +143,21 @@ Then 5 more runs each, same model and prompt:
 | Runs that set reminders | 0 / 5 | **5 / 5** |
 
 The honest read: the model on its own handles a simple two-email policy change, so the stale date wasn't where the plain agent slipped. It slipped by applying the update to the newer order it doesn't cover (once) and by leaving that order out (once). And in all 5 Clawback runs the agent read the scan's note and quoted the newer email from the start, so the stale check never had to fire. It's the backstop for a run that quotes the old receipt anyway, and `npm test` covers it.
+
+### What readers found after I posted
+
+The comments turned into a test plan. Each question came from a reader, and each answer is a release with a test, live on [ClawHub](https://clawhub.ai/ritamgit-alt/skills/clawback-deadlines).
+
+| The question | What I found | What shipped |
+|---|---|---|
+| The quoted words are real but old: a forwarded receipt, or a policy a later email overrides? (Abdullah) | A real gap | **1.1.0:** a quote that a newer email from the store replaced is refused; a forward counts by its original date |
+| A shipping email that only says "Return by January 10"? (Abdullah) | It slipped through: no "policy" wording | **1.1.1:** "return by" plus a date counts |
+| When the newer date wins, does the user hear that it moved? (Abdullah) | No: the reply said so in 0 of 5 runs (the plain agent, 3 of 5) | **1.2.0:** the deadline's why quotes the email it replaces. Then 2 of 3 replies said so |
+| Hard rule, or a prompt instruction? (Abdullah) | The third run copied the item line, which didn't have the note | **1.2.1:** "⚠️ date moved" is in the CLI's own item line and Telegram reminder, written with no model |
+| A date that moves twice? (Abdullah) | One note, no stacking, but the first date was gone | **1.2.2:** the why keeps the whole trail |
+| The store's policy page changes after you buy? (Debashish) | It saved the day it read the page, but never showed it | **1.2.3:** the why says "read Sun, Dec 27", and tracked items keep the words they were added under |
+
+One held without a change: a date that moves *later* (Jan 10 out to Jan 25) reads the same way.
 
 ## Track
 
