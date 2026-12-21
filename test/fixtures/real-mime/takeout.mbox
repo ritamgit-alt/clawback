@@ -1,0 +1,96 @@
+From 1789012345678901234@xxx Mon Mar 03 10:00:00 +0000 2025
+From: Old Shop <news@oldshop.example>
+To: you@example.com
+Subject: Spring sale
+Date: Mon, 03 Mar 2025 10:00:00 +0000
+
+Last year's news.
+
+From 1789012345678901234@xxx Thu Dec 31 17:00:00 +0000 2026
+Delivered-To: you@example.com
+Received: from mail.brightloom.example (mail.brightloom.example [192.0.2.10])
+	by mx.example.com with ESMTPS id x1; Thu, 31 Dec 2026 09:00:02 -0800 (PST)
+From: =?UTF-8?B?QnJpZ2h0bG9vbSDinKg=?= <hello@brightloom.example>
+To: you@example.com
+Subject: =?UTF-8?B?8J+OiSBZb3VyIEJyaWdodGxvb20gUGx1cyB0cmlhbCBoYXMgc3RhcnRlZA==?=
+Date: Thu, 31 Dec 2026 09:00:00 -0800
+Message-ID: <trial-1@brightloom.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="000000000000a1b2c3"
+
+--000000000000a1b2c3
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+SGkgdGhlcmUsCgpZb3VyIDE0LWRheSBmcmVlIHRyaWFsIG9mIEJyaWdodGxvb20gUGx1cyBzdGFy
+dGVkIG9uIERlY2VtYmVyIDMxLCAyMDI2LgpZb3VyIHRyaWFsIGVuZHMgb24gSmFudWFyeSAxNCwg
+MjAyNywgYW5kIHlvdXIgcGxhbiB3aWxsIGF1dG9tYXRpY2FsbHkgcmVuZXcgYXQg4oKsOS45OS9t
+b250aC4KQ2FuY2VsIGFueSB0aW1lIGJlZm9yZSB0aGVuIGluIFNldHRpbmdzIOKGkiBTdWJzY3Jp
+cHRpb24uCgpUaGUgQnJpZ2h0bG9vbSB0ZWFtIOKcqA==
+
+--000000000000a1b2c3
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><style>p{color:#333}</style></head><body><p>Hi there,</p><p>You=
+r 14-day free trial of <b>Brightloom Plus</b> started on December&nbsp;31, =
+2026.</p><p>Your trial ends on January&nbsp;14, 2027, and your plan will au=
+tomatically renew at &euro;9.99/month.</p></body></html>
+
+--000000000000a1b2c3--
+
+
+From 1789012345678901234@xxx Fri Dec 18 13:22:10 +0000 2026
+Return-Path: <orders@fernwick.example>
+From: Fernwick Home <orders@fernwick.example>
+To: you@example.com
+Subject: =?windows-1252?Q?Your_Fernwick_order_FW-30918_=96_thank_you!?=
+Date: Fri, 18 Dec 2026 14:22:10 +0100
+Mime-Version: 1.0 (Mac OS X Mail 16.0)
+Content-Type: multipart/mixed;
+	boundary="Apple-Mail=_7F1D"
+
+--Apple-Mail=_7F1D
+Content-Type: multipart/alternative;
+	boundary="Apple-Mail=_ALT2"
+
+--Apple-Mail=_ALT2
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+View this email in your browser.
+
+--Apple-Mail=_ALT2
+Content-Type: text/html; charset=windows-1252
+Content-Transfer-Encoding: quoted-printable
+
+<table><tr><td>Order number:</td><td>FW-30918</td></tr><tr><td>Order date:<=
+/td><td>Dec 18, 2026</td></tr>
+<tr><td>Ember Wool Throw Blanket</td><td>=80129.00</td></tr><tr><td>Order t=
+otal</td><td>=80129.00</td></tr></table>
+<p>Holiday returns: anything bought between November 15 and December 31 can=
+ be returned until January 31, 2027.</p>
+<p>Questions? returns@fernwick.example</p>
+
+--Apple-Mail=_ALT2--
+
+--Apple-Mail=_7F1D
+Content-Disposition: attachment; filename=invoice-FW-30918.pdf
+Content-Type: application/pdf; name="invoice-FW-30918.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmljdGlvbmFsIGludm9pY2UsIHVudGlsIEphbnVhcnkgMSwgMjA5OSBzaG91bGQg
+bmV2ZXIgYmUgcmVhZA==
+
+--Apple-Mail=_7F1D--
+
+
+From 1789012345678901234@xxx Sat Dec 19 09:00:00 +0000 2026
+From: Fernwick Home <orders@fernwick.example>
+To: you@example.com
+Subject: A note from the founder
+Date: Sat, 19 Dec 2026 10:00:00 +0100
+Content-Type: text/plain; charset=utf-8
+
+Thanks for a great year.
+>From all of us at Fernwick: happy holidays.

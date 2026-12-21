@@ -34,7 +34,7 @@ After the holidays those dates are everywhere:
 
 None of these is hard. They're just **deadlines buried in emails**, and nobody tracks them.
 
-**Clawback** is an OpenClaw agent that does. Send it a photo of a receipt or an order email, or point it at a whole exported inbox. It pulls out every money-back deadline, works out the exact date from the store's policy, remembers it, and pings you on Telegram 7 days before, 2 days before, and the morning of. Each ping comes with the return or cancellation email already written. When you're done it keeps score: **clawed back** vs. **still recoverable** vs. **lost**.
+**Clawback** is an OpenClaw agent that does. Send it a photo of a receipt or an order email, or point it at a whole mailbox export from Gmail or Apple Mail. It pulls out every money-back deadline, works out the exact date from the store's policy, remembers it, and pings you on Telegram 7 days before, 2 days before, and the morning of. Each ping comes with the return or cancellation email already written. When you're done it keeps score: **clawed back** vs. **still recoverable** vs. **lost**.
 
 ![A Clawback reminder in Telegram: "Last day to cancel before it renews: Glimmerstream Premium ($15.99 renewal). Want me to draft it now?", then the reply "Yes, draft the Glimmerstream cancellation." and the drafted email](https://raw.githubusercontent.com/ritamgit-alt/clawback/main/docs/telegram-reminder.png)
 
@@ -184,7 +184,7 @@ One held without a change: a date that moves *later* (Jan 10 out to Jan 25), fro
 
 - **Practical:** on a realistic December inbox it found $1,116.98 recoverable, once I told it the one store policy it didn't know.
 - **Time saved:** one message replaces reading every email, working out 10 deadlines and making 22 calendar entries ([what it saves you](#what-it-saves-you)).
-- **Easy to adopt:** try it with one `npx` command and no API key, then `./setup.sh` and forward emails or receipt photos to a Telegram bot.
+- **Easy to adopt:** try it with one `npx` command and no API key. Then `./setup.sh`, and send it receipt photos and order emails on Telegram, or import your Gmail or Apple Mail export.
 
 ## Setup
 
@@ -198,12 +198,20 @@ No login or API key is needed to try it: `npx github:ritamgit-alt/clawback` (not
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 36 tests, no dependencies
+npm test                      # 39 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
 demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```
 
 Works with any model provider OpenClaw supports. Built and tested end to end on OpenClaw 2026.12.16 with Google Gemini (Flash-Lite). A stronger tool-calling model makes the conversation smoother.
+
+**On your own inbox:** the demo emails are plain text, but real ones aren't, so Clawback decodes email the way mail clients write it: multipart MIME, base64, quoted-printable, HTML-only receipts, Windows-1252 and emoji subjects. Download a few emails from Gmail (*Download message*), or export a whole mailbox with Google Takeout or Apple Mail and say "import my mailbox at …": `import` streams the `.mbox`, keeps the last 120 days and hands them to the sweep. The tests cover each of those formats ([how to use it on your inbox](https://github.com/ritamgit-alt/clawback#use-it-on-your-own-inbox)).
+
+**Privacy and limits:**
+- Your ledger, the policies you teach it and any imported emails stay in `~/.clawback` on your machine.
+- The model provider you choose sees the excerpts from a sweep and what you send the agent. Reminders and the digest run without the model, so they send it nothing.
+- It drafts and reminds. It never emails a store, logs in anywhere or cancels anything.
+- There's no live Gmail connection: you export, forward or send a photo. Spotting money-back emails relies on English wording.
 
 ## Agent Session
 

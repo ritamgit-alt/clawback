@@ -1,7 +1,7 @@
 ---
 name: clawback
 description: Money-back deadline keeper. Use for any receipt, order, return, refund, free trial, subscription, rebate or price drop, or to sweep emails for them.
-version: 1.2.4
+version: 1.3.0
 homepage: https://github.com/ritamgit-alt/clawback
 metadata: { "openclaw": { "emoji": "🦞", "requires": { "bins": ["node"] } } }
 ---
@@ -102,6 +102,9 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
 ### Inbox sweep
 
 When the user points you at an exported mailbox or a folder of emails:
+if it's a single `.mbox` file or an Apple Mail `*.mbox` folder (Gmail Takeout, Apple Mail's "Export
+Mailbox…", Thunderbird), run `cb import <path>` first: it writes the last 120 days as `.eml` files and
+prints the folder to scan. Real emails (MIME, base64, HTML, common charsets) are decoded by the CLI.
 `cb scan <folder>` returns only the emails that look like money-back obligations (newsletters and noise
 are dropped), with amounts, order ids and dates pre-extracted **and the email text in `excerpt`**, so
 you don't need to open the files yourself. Decide what's real from the excerpts, skip anything with

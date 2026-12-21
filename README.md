@@ -88,6 +88,32 @@ It finds its own CLI and keeps its ledger in `~/.clawback`. Start a conversation
 emails itself unless asked to. For an agent that uses it on every message, use `./setup.sh` above.
 Settings for this install go under `skills.entries.clawback-deadlines.env`.
 
+## Use it on your own inbox
+
+Clawback reads real email exports, the way mail clients actually write them: multipart MIME, base64 and
+quoted-printable bodies, HTML-only receipts, common charsets (UTF-8, Windows-1252…), emoji subjects. Attachments are skipped.
+
+- **A few emails:** in Gmail, open the email, then ⋮ → *Download message* (saves a `.eml`). In Apple Mail,
+  drag emails into a Finder folder. Then tell Clawback: *"sweep the emails in ~/Receipts"*.
+- **A whole mailbox:** export it with [Google Takeout](https://takeout.google.com) (Mail → `.mbox`) or
+  Apple Mail's *Mailbox → Export Mailbox…*, then: *"import my mailbox at ~/Downloads/All mail.mbox"*.
+  `import` streams the file (a multi-gigabyte Takeout is fine), keeps the last 120 days (`--days N` to
+  change it) and writes them to `~/.clawback/inbox` for the sweep.
+- **One at a time:** forward or paste an order email to the bot, or send a photo of the receipt.
+
+## Privacy and limits
+
+- **Your data stays on your machine.** The ledger, the policies you teach it and imported emails live in
+  `~/.clawback` (imported emails are written readable only by you).
+- **What the model sees:** the email excerpts from a sweep and whatever you send the agent go to the model
+  provider you set up in OpenClaw. Reminders and the daily digest run without the model, so they send it
+  nothing.
+- **It never acts on your accounts.** It drafts and reminds. It doesn't email stores, log in anywhere or
+  cancel anything.
+- **Limits:** there's no live Gmail connection, so you export or forward. Spotting money-back emails relies
+  on English wording. A store policy it doesn't know needs your answer or the policy page's own words.
+  And it tracks the dates a store gave you; it can't make a store honor them.
+
 ## Try the demo (no real data)
 
 `demo/inbox/` is a fictional December inbox: 11 emails from made-up stores on reserved `.example`
@@ -124,7 +150,7 @@ Reminders go to the chat you last talked to Clawback on. To pin them to one chat
 ## Tests
 
 ```bash
-npm test   # node --test, 36 tests, no dependencies
+npm test   # node --test, 39 tests, no dependencies
 ```
 
 They cover deadline math (holiday windows that wrap New Year, trials, month-end warranties),

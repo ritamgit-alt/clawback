@@ -193,7 +193,10 @@ function checkEvidence(it, field, scanDir) {
     throw new CbError('EVIDENCE_NOT_FOUND', `The evidence for ${it.merchant} doesn't state ${it.deadline ? `the date (${pretty(parseDate(it.deadline, 'deadline'))})` : `${number} days`}. Quote the words that do, or if the email doesn't state it, drop it and ${ask}.`, 3);
   const file = [it.source, scanDir && it.source && path.join(scanDir, path.basename(it.source))].find((f) => f && /\.(eml|txt|html?|md)$/i.test(f) && fs.existsSync(f));
   if (!file) return undefined;
-  const text = squash(fs.readFileSync(file, 'utf8'));
+  const raw = fs.readFileSync(file, 'utf8');
+  const decoded = parseEmail(raw);
+  // The raw file, plus its decoded text when it's a real MIME email (base64, quoted-printable, HTML).
+  const text = squash(decoded.mime ? `${decoded.headers.subject ?? ''}\n${decoded.body}` : raw);
   const quotes = String(it.evidence).split(/\.\.\.|\u2026/).map((q) => squash(q).replace(/^["']|["']$/g, '').trim()).filter(Boolean);
   const missing = quotes.find((q) => !text.includes(q));
   if (missing) throw new CbError('EVIDENCE_NOT_FOUND', `"${missing}" isn't in ${path.basename(file)}. Quote the email exactly, or if it doesn't state ${field}, drop it and ${ask}.`, 3);
@@ -271,8 +274,8 @@ const warnNote = (it) => [movedNote(it), heldNote(it)].filter(Boolean).join('; '
 // forwarding an old receipt today doesn't make its terms new.
 function original(file) {
   const raw = fs.readFileSync(file, 'utf8');
-  const { headers, body } = parseEmail(raw);
-  const fwd = raw.match(/-{2,}\s*Forwarded message\s*-{2,}\s*\n([\s\S]*)/i)?.[1];
+  const { headers, body, mime } = parseEmail(raw);
+  const fwd = (mime ? body : raw).match(/-{2,}\s*Forwarded message\s*-{2,}\s*\n([\s\S]*)/i)?.[1];
   const inner = (name) => fwd?.match(new RegExp(`^\\s*${name}:\\s*(.+)$`, 'im'))?.[1].trim();
   const from = (fwd && inner('From')) || headers.from;
   const date = (fwd && inner('Date')) || headers.date;
@@ -817,17 +820,98 @@ function cmdDraft(args) {
 
 // ── inbox sweep: cheap, deterministic pre-filter so the model reads 6 emails, not 600 ──
 
-function parseEmail(raw) {
+// ── real email: MIME parts, base64 / quoted-printable, charsets and =?UTF-8?B?…?= headers ──
+// What Gmail's "Download message", Apple Mail and a Takeout .mbox actually contain. A plain email with
+// no Content-Type (like the demo inbox) takes the simple path below, unchanged.
+
+function splitHead(raw) {
   const sep = raw.search(/\r?\n\r?\n/);
   const head = sep > 0 ? raw.slice(0, sep) : '';
-  let body = sep > 0 ? raw.slice(sep).trim() : raw;
   const headers = {};
-  if (/^[A-Za-z-]+:/.test(head)) {
-    for (const l of head.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
-      const m = l.match(/^([A-Za-z-]+):\s*(.*)$/);
-      if (m) headers[m[1].toLowerCase()] = m[2];
-    }
-  } else body = raw;
+  if (!/^[A-Za-z-]+:/.test(head)) return { headers, body: raw, hasHead: false };
+  for (const l of head.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) {
+    const m = l.match(/^([A-Za-z-]+):\s*(.*)$/);
+    if (m) headers[m[1].toLowerCase()] = m[2];
+  }
+  return { headers, body: raw.slice(sep).replace(/^\r?\n\r?\n/, ''), hasHead: true };
+}
+
+// Windows-1252 is Latin-1 except 0x80–0x9F (€, curly quotes, dashes…). Decoded by hand: some Node
+// builds return an empty string from TextDecoder('windows-1252').
+const CP1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+function decodeBytes(buf, charset) {
+  const cs = String(charset || 'utf-8').trim().replace(/^"|"$/g, '').toLowerCase();
+  if (/^(windows-1252|cp-?1252|iso-8859-1|iso8859-1|latin-?1|us-ascii|ascii)$/.test(cs))
+    return Array.from(buf, (b) => (b >= 0x80 && b <= 0x9f ? CP1252[b - 0x80] : String.fromCharCode(b))).join('');
+  try {
+    const s = new TextDecoder(cs).decode(buf);
+    if (s || !buf.length) return s;
+  } catch { /* unknown charset: fall through */ }
+  return buf.toString('utf8');
+}
+
+function qpBytes(s) {
+  const src = Buffer.from(s.replace(/=\r?\n/g, ''), 'utf8');
+  const out = [];
+  for (let i = 0; i < src.length; i++) {
+    const hex = src[i] === 0x3d && src.subarray(i + 1, i + 3).toString('latin1');
+    if (hex && /^[0-9A-Fa-f]{2}$/.test(hex)) { out.push(parseInt(hex, 16)); i += 2; } else out.push(src[i]);
+  }
+  return Buffer.from(out);
+}
+
+// "=?UTF-8?B?8J+OgSBZb3VyIG9yZGVy?=" → "🎁 Your order"
+const decodeWords = (s) => s == null ? s : String(s)
+  .replace(/(\?=)\s+(=\?)/g, '$1$2')
+  .replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (_, cs, enc, txt) =>
+    decodeBytes(enc.toUpperCase() === 'B' ? Buffer.from(txt, 'base64') : qpBytes(txt.replace(/_/g, ' ')), cs));
+
+const htmlToText = (h) => h
+  .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+  .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d|table)>/gi, '\n')
+  .replace(/<\/t[dh]>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
+
+// The readable text of one MIME entity: text/plain wins over text/html in an alternative,
+// attachments that aren't text are skipped, and a forwarded message/rfc822 part is kept.
+function mimeText(headers, body, depth = 0) {
+  const ct = headers['content-type'] ?? 'text/plain';
+  const type = ct.split(';')[0].trim().toLowerCase();
+  const boundary = ct.match(/boundary\s*=\s*"?([^";]+)"?/i)?.[1];
+  if (type.startsWith('multipart/') && boundary && depth < 8) {
+    const parts = body.split(new RegExp(`^--${boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?[ \\t]*$`, 'm')).slice(1)
+      .map((p) => splitHead(p.replace(/^\r?\n/, ''))).filter((p) => p.hasHead || p.body.trim())
+      .map((p) => ({ type: (p.headers['content-type'] ?? 'text/plain').split(';')[0].trim().toLowerCase(), text: mimeText(p.headers, p.body, depth + 1) }))
+      .filter((p) => p.text.trim());
+    if (type === 'multipart/alternative') return (parts.find((p) => p.type === 'text/plain' && p.text.trim().length > 40) ?? parts.at(-1) ?? { text: '' }).text;
+    return parts.map((p) => p.text).join('\n');
+  }
+  if (type === 'message/rfc822') {
+    const inner = splitHead(body);
+    const h = inner.headers;
+    return `---------- Forwarded message ---------\nFrom: ${decodeWords(h.from) ?? ''}\nDate: ${h.date ?? ''}\nSubject: ${decodeWords(h.subject) ?? ''}\n\n${mimeText(h, inner.body, depth + 1)}`;
+  }
+  if (!type.startsWith('text/') || /^\s*attachment/i.test(headers['content-disposition'] ?? '') && type !== 'text/plain') return '';
+  const cte = (headers['content-transfer-encoding'] ?? '').trim().toLowerCase();
+  const charset = ct.match(/charset\s*=\s*"?([^";]+)"?/i)?.[1];
+  const text = cte === 'base64' ? decodeBytes(Buffer.from(body.replace(/\s+/g, ''), 'base64'), charset)
+    : cte === 'quoted-printable' ? decodeBytes(qpBytes(body), charset)
+    : body;
+  return type === 'text/html' ? htmlToText(text) : text;
+}
+
+const tidy = (t) => t.replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n\s*\n+/g, '\n').trim();
+
+function parseEmail(raw) {
+  const { headers, body: rest, hasHead } = splitHead(raw);
+  if (hasHead && (headers['content-type'] || headers['content-transfer-encoding'] || headers['mime-version'])) {
+    for (const k of ['subject', 'from', 'to']) if (headers[k]) headers[k] = decodeWords(headers[k]);
+    return { headers, body: tidy(mimeText(headers, rest)), mime: true };
+  }
+  let body = hasHead ? rest.trim() : raw;
   body = body
     .replace(/=\r?\n/g, '')
     .replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
@@ -871,6 +955,46 @@ export function scanFile(file) {
     dates_mentioned: dates,
     excerpt: body.slice(0, 900),
   };
+}
+
+// A whole mailbox export (Gmail Takeout's .mbox, Apple Mail's "Export Mailbox…", Thunderbird) becomes one
+// .eml per recent email, ready for scan. It streams, so a multi-gigabyte Takeout file is fine, and it keeps
+// only the last --days (default 120): money-back deadlines are about recent purchases.
+async function cmdImport(args) {
+  let src = args._[0];
+  if (!src) throw new CbError('BAD_INPUT', 'Give a .mbox file (Gmail Takeout, Apple Mail export, Thunderbird) to import.');
+  // Apple Mail exports "Inbox.mbox" as a folder with the messages in a file called "mbox".
+  if (fs.existsSync(src) && fs.statSync(src).isDirectory() && fs.existsSync(path.join(src, 'mbox'))) src = path.join(src, 'mbox');
+  if (!fs.existsSync(src)) throw new CbError('BAD_INPUT', `No such file: ${src}`);
+  const days = Number(args.days ?? 120);
+  if (!(days > 0)) throw new CbError('BAD_INPUT', '--days must be a positive number.');
+  const since = toUTC(addDays(today(), -days));
+  const out = path.resolve(String(args.to ?? path.join(home(), 'inbox')));
+  fs.mkdirSync(out, { recursive: true, mode: 0o700 });
+  const { createInterface } = await import('node:readline');
+  const lines = createInterface({ input: fs.createReadStream(src, { encoding: 'latin1' }), crlfDelay: Infinity });
+  let msg = null, total = 0, kept = 0, undated = 0;
+  const flush = () => {
+    if (!msg) return;
+    total++;
+    // Bytes were read as latin1 so nothing is lost; turn them back into the original bytes.
+    const raw = Buffer.from(msg.join('\n'), 'latin1').toString('utf8');
+    const { headers } = splitHead(raw);
+    const at = Date.parse(String(headers.date ?? '').replace(/\s+\(.*\)$/, ''));
+    if (Number.isNaN(at)) undated++;
+    if (!Number.isNaN(at) && at < since) return;
+    kept++;
+    const subject = decodeWords(headers.subject) ?? '';
+    const slug = subject.normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 50).toLowerCase() || 'email';
+    fs.writeFileSync(path.join(out, `${String(kept).padStart(4, '0')}-${slug}.eml`), raw, { mode: 0o600 });
+  };
+  for await (const line of lines) {
+    if (/^From \S/.test(line)) { flush(); msg = []; continue; }
+    if (msg) msg.push(line.replace(/^>(>*From )/, '$1'));
+  }
+  flush();
+  if (!total) throw new CbError('BAD_INPUT', `${src} doesn't look like an mbox file (no "From " separator lines).`);
+  print(`Imported ${kept} of ${total} emails (the last ${days} days${undated ? `, plus ${undated} with no readable date` : ''}) into ${out}\nNext: scan "${out}"`);
 }
 
 function cmdScan(args) {
@@ -1147,6 +1271,7 @@ function print(x) {
 const HELP = `clawback — never miss a return window, trial cancellation or refund again
 
   add --data '<json>' | --file f.json | stdin   add or update obligation(s); computes the deadline
+  import <file.mbox> [--to dir] [--days 120]    split a mailbox export (Gmail Takeout, Apple Mail) into .eml files
   scan <folder>                                 pre-filter an inbox export for money-back emails
   ignore <file>                                 stop listing a scanned email as not tracked
   digest [--within 30] [--silent]               today's chat digest (--silent: NO_REPLY if nothing open)
@@ -1171,7 +1296,7 @@ Data: $CLAWBACK_HOME (default ~/.clawback). Pin "today" with CLAWBACK_TODAY=YYYY
 const COMMANDS = {
   add: cmdAdd, list: cmdList, due: cmdDue, digest: cmdDigest, remind: cmdRemind, draft: cmdDraft,
   done: (a) => cmdClose(a, 'done'), skip: (a) => cmdClose(a, 'skipped'),
-  schedule: cmdSchedule, setup: cmdSetup, scan: cmdScan, stats: cmdStats,
+  schedule: cmdSchedule, setup: cmdSetup, scan: cmdScan, import: cmdImport, stats: cmdStats,
   policy: cmdPolicy, 'policy-set': cmdPolicySet, dashboard: cmdDashboard, ignore: cmdIgnore,
 };
 

@@ -1,0 +1,42 @@
+Return-Path: <orders@fernwick.example>
+From: Fernwick Home <orders@fernwick.example>
+To: you@example.com
+Subject: =?windows-1252?Q?Your_Fernwick_order_FW-30918_=96_thank_you!?=
+Date: Fri, 18 Dec 2026 14:22:10 +0100
+Mime-Version: 1.0 (Mac OS X Mail 16.0)
+Content-Type: multipart/mixed;
+	boundary="Apple-Mail=_7F1D"
+
+--Apple-Mail=_7F1D
+Content-Type: multipart/alternative;
+	boundary="Apple-Mail=_ALT2"
+
+--Apple-Mail=_ALT2
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: 7bit
+
+View this email in your browser.
+
+--Apple-Mail=_ALT2
+Content-Type: text/html; charset=windows-1252
+Content-Transfer-Encoding: quoted-printable
+
+<table><tr><td>Order number:</td><td>FW-30918</td></tr><tr><td>Order date:<=
+/td><td>Dec 18, 2026</td></tr>
+<tr><td>Ember Wool Throw Blanket</td><td>=80129.00</td></tr><tr><td>Order t=
+otal</td><td>=80129.00</td></tr></table>
+<p>Holiday returns: anything bought between November 15 and December 31 can=
+ be returned until January 31, 2027.</p>
+<p>Questions? returns@fernwick.example</p>
+
+--Apple-Mail=_ALT2--
+
+--Apple-Mail=_7F1D
+Content-Disposition: attachment; filename=invoice-FW-30918.pdf
+Content-Type: application/pdf; name="invoice-FW-30918.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmljdGlvbmFsIGludm9pY2UsIHVudGlsIEphbnVhcnkgMSwgMjA5OSBzaG91bGQg
+bmV2ZXIgYmUgcmVhZA==
+
+--Apple-Mail=_7F1D--

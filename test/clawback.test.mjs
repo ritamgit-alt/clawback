@@ -499,3 +499,60 @@ test('a later date from an email that does not name the order is held at the ear
   assert.equal(named.held, undefined);
   fs.rmSync(dir, { recursive: true });
 });
+
+// test/fixtures/real-mime: emails the way real mail clients write them (fictional stores on .example).
+// A Gmail-style trial (base64 text/plain + quoted-printable HTML, =?UTF-8?B?…?= subject and sender),
+// an Apple-Mail-style receipt whose only real body is windows-1252 HTML, with a PDF attachment,
+// and a Takeout-style .mbox holding both plus an old email and a ">From " escaped line.
+const REAL = path.join(ROOT, 'test/fixtures/real-mime');
+
+test('scan reads real MIME email: base64, quoted-printable, windows-1252 HTML and encoded subjects', () => {
+  const trial = cb.scanFile(path.join(REAL, '01-brightloom-trial.eml'));
+  assert.equal(trial.subject, '🎉 Your Brightloom Plus trial has started');
+  assert.match(trial.from, /^Brightloom ✨ <hello@brightloom\.example>$/);
+  assert.deepEqual(trial.looks_like, ['trial']);
+  assert.deepEqual(trial.amounts, ['€9.99']);
+  assert.match(trial.excerpt, /Your trial ends on January 14, 2027/);
+  assert.doesNotMatch(trial.excerpt, /<p>|=E2|base64/); // the plain part, decoded, not the HTML or the raw encoding
+
+  const order = cb.scanFile(path.join(REAL, '02-fernwick-order.eml'));
+  assert.equal(order.subject, 'Your Fernwick order FW-30918 – thank you!');
+  assert.deepEqual(order.order_ids, ['FW-30918']);
+  assert.ok(order.amounts.includes('€129.00'));
+  // The text part is only "View this email in your browser.", so the HTML is what gets read, as lines.
+  assert.match(order.excerpt, /Ember Wool Throw Blanket €129\.00\n/);
+  assert.match(order.excerpt, /can be returned until January 31, 2027/);
+  assert.doesNotMatch(order.excerpt, /2099|PDF/); // the attachment is not read as the email
+});
+
+test('evidence is checked against the decoded email, and words that are only in an attachment are refused', () => {
+  const l = fresh();
+  l.scan_dir = REAL;
+  const blanket = { kind: 'return', merchant: 'Fernwick Home', item: 'Ember Wool Throw Blanket', amount: 129, order_id: 'FW-30918', purchase_date: '2026-12-18', source: '02-fernwick-order.eml' };
+  const { item } = cb.addItem(l, { ...blanket, deadline: '2027-01-31', evidence: 'can be returned until January 31, 2027' });
+  assert.equal(item.deadline, '2027-01-31');
+  assert.throws(() => cb.addItem({ ...fresh(), scan_dir: REAL }, { ...blanket, deadline: '2099-01-01', evidence: 'until January 1, 2099' }),
+    (e) => e.code === 'EVIDENCE_NOT_FOUND');
+  const { item: trial } = cb.addItem(l, { kind: 'trial', merchant: 'Brightloom', item: 'Plus', amount: 9.99, renews_on: '2027-01-14', source: '01-brightloom-trial.eml' });
+  assert.equal(trial.deadline, '2027-01-13');
+});
+
+test('CLI: import splits a mailbox export into recent .eml files that scan can read', () => {
+  const out = path.join(process.env.CLAWBACK_HOME, 'inbox');
+  const r = run(['import', path.join(REAL, 'takeout.mbox'), '--to', out]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Imported 3 of 4 emails \(the last 120 days\)/); // the March 2025 one is too old
+  const files = fs.readdirSync(out).sort();
+  assert.deepEqual(files, ['0001-your-brightloom-plus-trial-has-started.eml', '0002-your-fernwick-order-fw-30918-thank-you.eml', '0003-a-note-from-the-founder.eml']);
+  assert.match(fs.readFileSync(path.join(out, files[2]), 'utf8'), /^From all of us at Fernwick/m); // ">From " unescaped
+  // The windows-1252 bytes survive the trip.
+  assert.ok(cb.scanFile(path.join(out, files[1])).amounts.includes('€129.00'));
+  const sweep = JSON.parse(run(['scan', out]).stdout);
+  assert.deepEqual(sweep.results.map((h) => h.file).sort(), files.slice(0, 2));
+  // Apple Mail exports "Inbox.mbox" as a folder with a file called "mbox" inside.
+  const apple = path.join(process.env.CLAWBACK_HOME, 'Inbox.mbox');
+  fs.mkdirSync(apple);
+  fs.copyFileSync(path.join(REAL, 'takeout.mbox'), path.join(apple, 'mbox'));
+  assert.match(run(['import', apple, '--to', path.join(process.env.CLAWBACK_HOME, 'a'), '--days', '1000']).stdout, /Imported 4 of 4 emails/);
+  assert.equal(run(['import', path.join(REAL, '01-brightloom-trial.eml')]).status, 2); // not an mbox
+});

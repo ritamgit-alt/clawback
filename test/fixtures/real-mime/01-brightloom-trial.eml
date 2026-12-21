@@ -1,0 +1,31 @@
+Delivered-To: you@example.com
+Received: from mail.brightloom.example (mail.brightloom.example [192.0.2.10])
+	by mx.example.com with ESMTPS id x1; Thu, 31 Dec 2026 09:00:02 -0800 (PST)
+From: =?UTF-8?B?QnJpZ2h0bG9vbSDinKg=?= <hello@brightloom.example>
+To: you@example.com
+Subject: =?UTF-8?B?8J+OiSBZb3VyIEJyaWdodGxvb20gUGx1cyB0cmlhbCBoYXMgc3RhcnRlZA==?=
+Date: Thu, 31 Dec 2026 09:00:00 -0800
+Message-ID: <trial-1@brightloom.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="000000000000a1b2c3"
+
+--000000000000a1b2c3
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+SGkgdGhlcmUsCgpZb3VyIDE0LWRheSBmcmVlIHRyaWFsIG9mIEJyaWdodGxvb20gUGx1cyBzdGFy
+dGVkIG9uIERlY2VtYmVyIDMxLCAyMDI2LgpZb3VyIHRyaWFsIGVuZHMgb24gSmFudWFyeSAxNCwg
+MjAyNywgYW5kIHlvdXIgcGxhbiB3aWxsIGF1dG9tYXRpY2FsbHkgcmVuZXcgYXQg4oKsOS45OS9t
+b250aC4KQ2FuY2VsIGFueSB0aW1lIGJlZm9yZSB0aGVuIGluIFNldHRpbmdzIOKGkiBTdWJzY3Jp
+cHRpb24uCgpUaGUgQnJpZ2h0bG9vbSB0ZWFtIOKcqA==
+
+--000000000000a1b2c3
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><head><style>p{color:#333}</style></head><body><p>Hi there,</p><p>You=
+r 14-day free trial of <b>Brightloom Plus</b> started on December&nbsp;31, =
+2026.</p><p>Your trial ends on January&nbsp;14, 2027, and your plan will au=
+tomatically renew at &euro;9.99/month.</p></body></html>
+
+--000000000000a1b2c3--
