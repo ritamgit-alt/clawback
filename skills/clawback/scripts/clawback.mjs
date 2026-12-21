@@ -240,7 +240,11 @@ function laterTerms(file, it, { earlier = false } = {}) {
 // reminders stay short ("moved from Jan 20"), and the why still shows what the receipt first promised.
 function replaced(file, it) {
   const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
-  const seen = [squash(original(file).text)];
+  const src = original(file);
+  const seen = [squash(src.text)];
+  // Does the quoted (newer) email name this order? A store-wide email may not cover every order.
+  // Anywhere in it counts ("Order LH-20411: ...", "your order LH-20411"), not only an "Order number:" line.
+  const named = !!it.order_id && src.ids.some((i) => norm(i) === norm(it.order_id)) || (!!it.order_id && squash(src.text).includes(squash(it.order_id)));
   const trail = [];
   for (const e of laterTerms(file, it, { earlier: true })) {
     const said = e.text.split('\n').map((l) => l.trim()).find((l) => /\d/.test(l) && terms.test(l) && !seen.some((t) => t.includes(squash(l))));
@@ -249,16 +253,19 @@ function replaced(file, it) {
     // What the old terms were, short enough for a list line or a reminder: "Jan 31" or "30 days".
     const date = isoOrUndefined(said.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{4}-\d{2}-\d{2}\b/i)?.[0]);
     const was = date ? pretty(date).replace(/^\w+, /, '') : said.match(/\b\d+\s*-?\s*days?\b/i)?.[0].replace(/\s*-\s*/, ' ');
-    trail.push({ file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}) });
+    trail.push({ file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}), ...(date ? { was_on: date } : {}) });
   }
   if (!trail.length) return undefined;
   const [last, ...before] = trail;
-  return { ...last, ...(before.length ? { before } : {}) };
+  return { ...last, ...(before.length ? { before } : {}), named };
 }
 
 // The CLI's own text (list lines and the reminders it sends with no model) says a date moved, so the
 // user hears it even when an agent's reply leaves it out.
 const movedNote = (it) => it.replaces ? `date moved${it.replaces.was ? ` from ${it.replaces.was}` : ''} by a later email` : '';
+// A later date that wasn't applied, because the email giving it doesn't name this order.
+const heldNote = (it) => it.held ? `a later email says ${pretty(it.held.later).replace(/^\w+, /, '')} but doesn't name this order; ask before relying on it` : '';
+const warnNote = (it) => [movedNote(it), heldNote(it)].filter(Boolean).join('; ');
 
 // Who sent an email and when. A forwarded email counts as the original, with its own sender and date:
 // forwarding an old receipt today doesn't make its terms new.
@@ -275,7 +282,27 @@ function original(file) {
 
 // Works out the deadline, and records in plain words how it got there, so the
 // agent can explain it and the user can check it.
-export function computeDeadline(it, now = today(), { scanDir } = {}) {
+export function computeDeadline(it, now = today(), opts = {}) {
+  const r = deadlineFromTerms(it, now, opts);
+  const prev = r.replaces;
+  if (!prev?.was_on || r.deadline <= prev.was_on) return r;
+  // A later date is the risky direction: wrongly trusting an extension is how a refund is missed.
+  // If the email giving it doesn't name this order, it may not cover it, so the item keeps the
+  // earlier date (an early reminder costs nothing, a late one costs the refund) until the user says
+  // the extension applies, quoted in applies_said.
+  const confirmed = typeof it.applies_said === 'string' && it.applies_said.trim();
+  if (prev.named || confirmed)
+    return confirmed && !prev.named ? { ...r, basis: `${r.basis} (you confirmed it covers this order: "${it.applies_said.trim()}")` } : r;
+  return {
+    deadline: prev.was_on,
+    basis: `${r.basis}. Holding ${pretty(prev.was_on)}: that email gives a later date (${pretty(r.deadline)}) but doesn't name this order, so it may not cover it. Ask the user; if they say it does, add it again with applies_said: "<their words>"`,
+    held: { later: r.deadline, ...(it.source ? { file: path.basename(String(it.source)) } : {}) },
+    // The date it holds may itself have moved (Jan 31 → Jan 10, then a vague "now Jan 25"): keep that.
+    replaces: prev.before?.length ? { ...prev.before[0], ...(prev.before.length > 1 ? { before: prev.before.slice(1) } : {}) } : undefined,
+  };
+}
+
+function deadlineFromTerms(it, now, { scanDir } = {}) {
   const stated = it.kind === 'return' ? (it.deadline ? 'a deadline' : it.return_days != null ? 'return_days' : undefined)
     : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
   const file = stated ? checkEvidence(it, stated, scanDir) : undefined;
@@ -334,7 +361,7 @@ export function computeDeadline(it, now = today(), { scanDir } = {}) {
 }
 
 const FIELDS = ['kind', 'merchant', 'item', 'amount', 'potential', 'currency', 'order_id', 'purchase_date', 'start_date', 'renews_on',
-  'trial_days', 'return_days', 'price_adjust_days', 'warranty_months', 'expected_by', 'deadline', 'deadline_basis', 'evidence', 'contact', 'source', 'notes', 'current_price'];
+  'trial_days', 'return_days', 'price_adjust_days', 'warranty_months', 'expected_by', 'deadline', 'deadline_basis', 'evidence', 'contact', 'source', 'notes', 'current_price', 'applies_said'];
 
 export function addItem(ledger, raw, now = today()) {
   if (!raw || typeof raw !== 'object') throw new CbError('BAD_INPUT', 'Each item must be a JSON object.');
@@ -348,10 +375,11 @@ export function addItem(ledger, raw, now = today()) {
     it.potential = Math.max(0, Math.round((it.amount - it.current_price) * 100) / 100);
   it.currency = (it.currency ?? ledger.currency ?? 'USD').toUpperCase();
 
-  const { deadline, basis, replaces } = computeDeadline(it, now, { scanDir: ledger.scan_dir });
+  const { deadline, basis, replaces, held } = computeDeadline(it, now, { scanDir: ledger.scan_dir });
   it.deadline = deadline;
   it.deadline_basis = basis;
   it.replaces = replaces;
+  it.held = held;
   it.action = KINDS[it.kind].action;
   // The same product on the same order is one item, even when it's named a little differently
   // ("Barista Pro Espresso Machine" vs "Barista Pro Espresso Machine, Brushed Steel").
@@ -455,7 +483,7 @@ const itemName = (it) => {
   return it.item.toLowerCase().startsWith(m.toLowerCase() + ' ') ? it.item.slice(m.length + 1) : it.item;
 };
 export const line = (it, now = today()) =>
-  `${it.id}  ${KINDS[it.kind].verb} · ${it.merchant}${itemName(it) ? ` — ${itemName(it)}` : ''}${worth(it) ? ` (${worth(it)})` : ''} · ${when(it, now)}${it.replaces ? ` · ⚠️ ${movedNote(it)}` : ''}`;
+  `${it.id}  ${KINDS[it.kind].verb} · ${it.merchant}${itemName(it) ? ` — ${itemName(it)}` : ''}${worth(it) ? ` (${worth(it)})` : ''} · ${when(it, now)}${warnNote(it) ? ` · ⚠️ ${warnNote(it)}` : ''}`;
 
 // ───────────────────────────── commands ─────────────────────────────
 
@@ -598,7 +626,7 @@ export function remindText(it, now = today()) {
   if (!it || it.status !== 'open') return 'NOTHING_TO_DO';
   const d = daysBetween(now, it.deadline);
   const what = `${it.merchant}${itemName(it) ? ` ${itemName(it)}` : ''}`;
-  const w = `${worth(it) ? ` (${worth(it)})` : ''}${it.replaces ? ` (⚠️ ${movedNote(it)})` : ''}`;
+  const w = `${worth(it) ? ` (${worth(it)})` : ''}${warnNote(it) ? ` (⚠️ ${warnNote(it)})` : ''}`;
   if (d < 0 && it.kind === 'refund_pending') return `⏰ ${what}${w}: the refund was due ${pretty(it.deadline)} and hasn't been marked received. Want me to draft a follow-up? [${it.id}]`;
   if (d < 0) return 'NOTHING_TO_DO';
   if (d === 0) return `🔴 Last day to ${it.action ?? KINDS[it.kind].action}: ${what}${w}. Want me to draft it now? [${it.id}]`;

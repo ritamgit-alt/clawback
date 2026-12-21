@@ -461,3 +461,41 @@ test('a date that moved twice keeps one moved note and the whole trail in its wh
   assert.equal(item.replaces.before.length, 1);
   fs.rmSync(dir, { recursive: true });
 });
+
+// The risky direction: a later date. If the email giving it doesn't name the order, it may not cover
+// it, so the item keeps the earlier date until the user says it applies.
+test('a later date from an email that does not name the order is held at the earlier date until the user confirms', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-later-'));
+  const mail = (f, from, subject, date, lines) => fs.writeFileSync(path.join(dir, f),
+    [`From: ${from}`, 'To: you@example.com', `Subject: ${subject}`, `Date: ${date}`, '', ...lines, '', 'Lanternly Home', ''].join('\n'));
+  mail('01-order.eml', 'Lanternly Home <orders@lanternly.example>', 'Your Lanternly order LH-20411', 'Thu, 10 Dec 2026 09:14:00 -0800',
+    ['Order number: LH-20411', '  Aurora Brass Floor Lamp     $189.00', '', 'Holiday returns: anything bought in December can be returned until January 10, 2027.']);
+  mail('02-extended.eml', 'Lanternly Home <hello@lanternly.example>', 'Good news: more time for holiday returns', 'Tue, 22 Dec 2026 08:00:00 -0800',
+    ["We've extended holiday returns. December orders can now be returned until January 25, 2027."]);
+  const l = fresh();
+  l.scan_dir = dir;
+  const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
+  const ext = { ...lamp, deadline: '2027-01-25', evidence: 'December orders can now be returned until January 25, 2027', source: '02-extended.eml' };
+  // The old quote is still stale: the agent has to look at the newer email.
+  assert.throws(() => cb.addItem(l, { ...lamp, deadline: '2027-01-10', evidence: 'can be returned until January 10, 2027', source: '01-order.eml' }), (e) => e.code === 'EVIDENCE_STALE');
+  // Quoting the store-wide extension keeps Jan 10, and says why, in the why, the line and the reminder.
+  const held = cb.addItem(l, ext).item;
+  assert.equal(held.deadline, '2027-01-10');
+  assert.equal(held.held.later, '2027-01-25');
+  assert.match(held.deadline_basis, /Holding Sun, Jan 10: that email gives a later date \(Mon, Jan 25\) but doesn't name this order.*applies_said/);
+  for (const text of [cb.line(held), cb.remindText(held)]) assert.match(text, /a later email says Jan 25 but doesn't name this order/);
+  assert.doesNotMatch(cb.line(held), /date moved/);
+  // The user says it covers the order: now it moves, citing their words, and the hold note is gone.
+  const ok = cb.addItem(l, { ...ext, applies_said: 'yes, that covers my lamp' }).item;
+  assert.equal(l.items.length, 1);
+  assert.equal(ok.deadline, '2027-01-25');
+  assert.equal(ok.held, undefined);
+  assert.match(ok.deadline_basis, /you confirmed it covers this order: "yes, that covers my lamp"/);
+  assert.match(cb.line(ok), /date moved from Jan 10 by a later email/);
+  // An extension that names the order applies at once.
+  fs.writeFileSync(path.join(dir, '02-extended.eml'), fs.readFileSync(path.join(dir, '02-extended.eml'), 'utf8').replace("We've extended", "Order LH-20411: we've extended"));
+  const named = cb.addItem(fresh(), { ...ext, source: path.join(dir, '02-extended.eml') }).item;
+  assert.equal(named.deadline, '2027-01-25');
+  assert.equal(named.held, undefined);
+  fs.rmSync(dir, { recursive: true });
+});
