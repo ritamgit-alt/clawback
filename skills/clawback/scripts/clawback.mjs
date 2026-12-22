@@ -61,7 +61,8 @@ function parseDate(v, field) {
     const iso = `${dm[4]}-${dm[3].padStart(2, '0')}-${dm[1].padStart(2, '0')}`;
     if (isDate(iso)) return iso;
   }
-  const t = Date.parse(s);
+  // Without a year, Date.parse("Jan 31") quietly says 2001.
+  const t = /\d{4}/.test(s) ? Date.parse(s) : NaN;
   if (Number.isNaN(t)) throw new CbError('BAD_DATE', `Can't read ${field} "${s}". Use YYYY-MM-DD.`);
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -219,8 +220,14 @@ function checkEvidence(it, field, scanDir) {
     const terms = it.kind === 'price_adjust' ? 'price adjustments' : 'returns';
     throw new CbError('EVIDENCE_STALE', `${path.basename(file)} isn't ${it.merchant}'s latest word on ${terms}: ${newest.file} (${newest.date}) came later, talks about ${terms} too, and doesn't say "${stale}". Read ${newest.file}. If it changes the terms, quote it instead, with "source": "${newest.file}". If you can't tell whether it applies to this order, drop ${field} and ${ask}.`, 3);
   }
+  const other = !userSaid(it) && contradicts(file, it);
+  if (other)
+    throw new CbError('EVIDENCE_CONFLICT', `Two emails from ${it.merchant} disagree, and neither is newer (${other.why}): ${path.basename(file)} says "${String(it.evidence).trim()}", ${other.file} says "${other.said}". Don't pick one. List this item as UNKNOWN, quote both, and ask the user in your reply which one applies. When they answer, add it again quoting that email, with applies_said: "<their words>".`, 3);
   return file;
 }
+
+// The user's own answer about which email applies to this order.
+const userSaid = (it) => (typeof it.applies_said === 'string' ? it.applies_said.trim() : '');
 
 // Words in an email that set or change a store's terms for returns or price adjustments.
 const TERMS = {
@@ -236,20 +243,67 @@ const orderIds = (text) => [...new Set([
 
 // Emails in the same folder, from the same store, sent after this one (or before it, with earlier),
 // that talk about the same terms, newest first. An email about a different order doesn't count: its terms
-// are its own. A later store-wide email with no order can change an order's terms; an earlier one is only
-// counted if it is about this order, so a new order's own terms don't "replace" an old announcement.
+// are its own. A later store-wide email with no order can change an order's terms. An earlier store-wide one
+// counts only against another store-wide email, so a new order's own terms don't "replace" an old announcement.
 function laterTerms(file, it, { earlier = false } = {}) {
   const src = original(file);
   const root = domainRoot(src.from);
   if (!root || Number.isNaN(src.at)) return [];
   const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
   const ours = new Set([it.order_id, ...src.ids].filter(Boolean).map(norm));
-  const dir = path.dirname(file);
-  return fs.readdirSync(dir)
-    .filter((f) => /\.(eml|txt|html?|md)$/i.test(f) && f !== path.basename(file))
-    .map((f) => original(path.join(dir, f)))
-    .filter((e) => (earlier ? e.at < src.at : e.at > src.at) && domainRoot(e.from) === root && terms.test(e.text) && (e.ids.some((i) => ours.has(norm(i))) || (!earlier && !e.ids.length)))
+  const storeWide = !earlier || !aboutOrder(src, it);
+  return neighbours(file)
+    .filter((e) => (earlier ? e.at < src.at : e.at > src.at) && domainRoot(e.from) === root && terms.test(e.text) && (e.ids.some((i) => ours.has(norm(i))) || (storeWide && !e.ids.length)))
     .sort((a, b) => b.at - a.at);
+}
+
+const neighbours = (file) => fs.readdirSync(path.dirname(file))
+  .filter((f) => /\.(eml|txt|html?|md)$/i.test(f) && f !== path.basename(file))
+  .map((f) => original(path.join(path.dirname(file), f)));
+
+// Is this email about one purchase (it has an order number, or names this product or its price), rather
+// than a store-wide announcement?
+const aboutOrder = (e, it) => e.ids.length > 0 || [it.order_id, it.item, it.amount != null && Number(it.amount).toFixed(2)]
+  .some((v) => v && squash(e.text).includes(squash(v)));
+
+// The window a line of an email states, as a date and as short words: "until January 10" → Jan 10, and
+// "within 30 days" → 30 days after the purchase. A date without a year is the next one after the email.
+function windowIn(line, it, at) {
+  const found = line.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{4}-\d{2}-\d{2}\b/i)?.[0] ?? line.match(DATE_DAY_FIRST)?.[0];
+  if (found) {
+    const sent = Number.isNaN(at) ? it.purchase_date ?? today() : new Date(at).toISOString().slice(0, 10);
+    const inYear = (y) => isoOrUndefined(`${found}, ${y}`);
+    const year = Number(sent.slice(0, 4));
+    const date = /\d{4}/.test(found) ? isoOrUndefined(found) : inYear(year) >= sent ? inYear(year) : inYear(year + 1);
+    if (date) return { date, was: pretty(date).replace(/^\w+, /, '') };
+  }
+  const days = /\b(business|working) days?\b|\bprocess/i.test(line) ? undefined : line.match(/\b(\d+)\s*-?\s*days?\b/i);
+  if (!days) return undefined;
+  return { days: Number(days[1]), was: days[0].replace(/\s*-\s*/, ' '), ...(it.purchase_date ? { date: addDays(it.purchase_date, Number(days[1])) } : {}) };
+}
+
+// An email that contradicts the quoted one when neither is known to be newer: both were sent at the same
+// moment, or one has no date. There is no right one to pick, so the user has to say which applies.
+// The order's own email beats a store-wide one, and a window that ended before the purchase isn't about it.
+function contradicts(file, it) {
+  const src = original(file);
+  const root = domainRoot(src.from);
+  if (!root) return undefined;
+  const terms = TERMS[it.kind === 'price_adjust' ? 'price_adjust' : 'return'];
+  const ours = new Set([it.order_id, ...src.ids].filter(Boolean).map(norm));
+  const own = aboutOrder(src, it);
+  const days = it.kind === 'price_adjust' ? it.price_adjust_days : it.return_days;
+  const quoted = it.deadline ? parseDate(it.deadline, 'deadline') : it.purchase_date ? addDays(it.purchase_date, Number(days)) : undefined;
+  for (const e of neighbours(file)) {
+    if (!(Number.isNaN(e.at) || Number.isNaN(src.at) || e.at === src.at)) continue;
+    if (domainRoot(e.from) !== root || !(e.ids.some((i) => ours.has(norm(i))) || (!own && !e.ids.length))) continue;
+    const said = e.text.split('\n').map((l) => l.trim()).filter((l) => terms.test(l))
+      .map((line) => ({ line, ...windowIn(line, it, e.at) }))
+      .filter((w) => w.was && !(w.date && it.purchase_date && w.date < it.purchase_date));
+    if (!said.length || said.some((w) => (w.date && w.date === quoted) || (w.days != null && w.days === Number(days)))) continue;
+    return { file: e.file, said: said[0].line, why: e.at === src.at ? 'they were sent at the same time' : `${Number.isNaN(e.at) ? e.file : src.file} has no date` };
+  }
+  return undefined;
 }
 
 // When the quoted email replaced something an earlier email from the store said, the deadline's "why"
@@ -269,8 +323,9 @@ function replaced(file, it) {
     if (!said) continue;
     seen.push(squash(said));
     // What the old terms were, short enough for a list line or a reminder: "Jan 31" or "30 days".
-    const date = isoOrUndefined(said.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(?:, \d{4})?\b|\b\d{4}-\d{2}-\d{2}\b/i)?.[0]);
-    const was = date ? pretty(date).replace(/^\w+, /, '') : said.match(/\b\d+\s*-?\s*days?\b/i)?.[0].replace(/\s*-\s*/, ' ');
+    const { date, was } = windowIn(said, it, e.at) ?? {};
+    // A store-wide email only counts if it gives a window this purchase could fall in (not last season's).
+    if (!e.ids.length && !(date && !(it.purchase_date && date < it.purchase_date))) continue;
     trail.push({ file: e.file, on: new Date(e.at).toISOString().slice(0, 10), said, ...(was ? { was } : {}), ...(date ? { was_on: date } : {}) });
   }
   if (!trail.length) return undefined;
@@ -308,9 +363,12 @@ export function computeDeadline(it, now = today(), opts = {}) {
   // If the email giving it doesn't name this order, it may not cover it, so the item keeps the
   // earlier date (an early reminder costs nothing, a late one costs the refund) until the user says
   // the extension applies, quoted in applies_said.
-  const confirmed = typeof it.applies_said === 'string' && it.applies_said.trim();
+  const confirmed = userSaid(it);
   if (prev.named || confirmed)
-    return confirmed && !prev.named ? { ...r, basis: `${r.basis} (you confirmed it covers this order: "${it.applies_said.trim()}")` } : r;
+    return confirmed && !prev.named ? { ...r, basis: `${r.basis} (you confirmed it covers this order: "${confirmed}")` } : r;
+  // Holding a date that is already gone would file the item as missed. Only the user can say if it is.
+  if (prev.was_on < now)
+    throw new CbError('EVIDENCE_CONFLICT', `${prev.file} gave ${it.merchant} until ${pretty(prev.was_on)}, which has already passed. A later email says ${pretty(r.deadline)} but doesn't name this order, so it may not cover it. Don't pick one: ask the user in your reply whether the later date covers this order. If they say it does, add it again with applies_said: "<their words>".`, 3);
   return {
     deadline: prev.was_on,
     basis: `${r.basis}. Holding ${pretty(prev.was_on)}: that email gives a later date (${pretty(r.deadline)}) but doesn't name this order, so it may not cover it. Ask the user; if they say it does, add it again with applies_said: "<their words>"`,
@@ -325,7 +383,9 @@ function deadlineFromTerms(it, now, { scanDir } = {}) {
     : it.kind === 'price_adjust' ? (it.deadline ? 'a deadline' : it.price_adjust_days != null ? 'price_adjust_days' : undefined) : undefined;
   const file = stated ? checkEvidence(it, stated, scanDir) : undefined;
   const replaces = file ? replaced(file, it) : undefined;
-  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${replaces ? `, which replaces what ${replaces.file} said on ${pretty(replaces.on)}: "${replaces.said}"${(replaces.before ?? []).map((b) => `, which itself replaced what ${b.file} said on ${pretty(b.on)}: "${b.said}"`).join('')}` : ''}` : undefined;
+  const other = file && userSaid(it) ? contradicts(file, it) : undefined;
+  const picked = other ? ` (${other.file} says "${other.said}", and neither is newer; you said: "${userSaid(it)}")` : '';
+  const says = it.evidence ? `the merchant says: "${String(it.evidence).trim().replace(/^["']|["']$/g, '')}"${picked}${replaces ? `, which replaces what ${replaces.file} said on ${pretty(replaces.on)}: "${replaces.said}"${(replaces.before ?? []).map((b) => `, which itself replaced what ${b.file} said on ${pretty(b.on)}: "${b.said}"`).join('')}` : ''}` : undefined;
   if (it.deadline) return { deadline: parseDate(it.deadline, 'deadline'), basis: it.deadline_basis ?? says ?? 'date stated by the merchant', replaces };
   const purchase = parseDate(it.purchase_date, 'purchase_date') ?? now;
   const policy = findPolicy(it.merchant);

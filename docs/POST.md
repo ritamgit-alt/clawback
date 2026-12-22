@@ -15,7 +15,7 @@ Another Round 2 entry is called "ClawBack" (about backups), so keep "money back"
 
 - **What it is:** an OpenClaw skill and agent that finds the money-back deadlines in your emails and receipt photos (return windows, free trials, price drops, rebates, missing refunds) and pings you on Telegram before each one, with the email already written.
 - **Does it work?** Same model, same fictional 11-email inbox, 10 runs each. A plain OpenClaw agent never got all 9 items right and never found the $349 return. Clawback got all 9 right in 8 runs and found the $349 return in all 10.
-- **Since I posted:** readers in the comments asked seven hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
+- **Since I posted:** readers in the comments asked eight hard questions. Each answer is a release with a test, live on ClawHub ([what they found](#what-readers-found-after-i-posted)).
 - **Then I tested it on my own inbox:** five real emails turned up five bugs the made-up ones never had, like reading `€ 24,99` as 2,499. All fixed in 1.3.1 ([what broke](#setup)).
 - **Try it in one command:** `npx github:ritamgit-alt/clawback` runs the whole flow on the fictional inbox. No install, no API key, no model. Or watch the [demo video](#demo) (under 3 minutes).
 
@@ -174,6 +174,7 @@ The comments turned into a test plan. Each question came from a reader, and each
 | A date that moves twice? (Abdullah) | One note, no stacking, but the first date was gone | **1.2.2:** the why keeps the whole trail |
 | The store's policy page changes after you buy? (Debashish) | It saved the day it read the page, but never showed it | **1.2.3:** the why says "read Sun, Dec 27", and tracked items keep the words they were added under |
 | A vague "we've extended returns" email that doesn't name your order? (Abdullah) | It would take the later date on trust | **1.2.4:** the earlier date holds, and the agent asks you whether the email covers your order |
+| Two policy emails that contradict each other, and a receipt with no window? (learngloop) | It took the newer, later date without asking, and if both were sent at the same moment, whichever one the agent quoted | **1.3.2:** if the newer one gives a later date, the earlier date holds and it asks. If neither is newer, it won't pick: you do |
 
 One held without a change: a date that moves *later* (Jan 10 out to Jan 25), from an email that names the order, reads the same way.
 
@@ -199,7 +200,7 @@ No login or API key is needed to try it: `npx github:ritamgit-alt/clawback` (not
 git clone https://github.com/ritamgit-alt/clawback && cd clawback
 ./setup.sh                    # creates the clawback agent + installs the skill
 ./setup.sh --bind telegram    # optional: route your Telegram bot to it
-npm test                      # 43 tests, no dependencies
+npm test                      # 49 tests, no dependencies
 demo/cli-walkthrough.sh       # the whole flow without a model
 demo/live-demo.sh             # the whole story with the real agent (fictional data)
 ```

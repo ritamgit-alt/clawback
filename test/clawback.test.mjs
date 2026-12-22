@@ -607,3 +607,101 @@ test('a ledger of euro items totals in euros', () => {
   cb.addItem(l, { kind: 'return', merchant: 'Fernwick', amount: 10, currency: 'USD', purchase_date: '2026-12-21', return_days: 30, evidence: 'within 30 days' });
   assert.equal(cb.ledgerCurrency(l), 'USD'); // mixed: falls back, as before
 });
+
+// A reader's test (learngloop): two store-wide policy emails that contradict each other, and a receipt that
+// states no window. The right answer is a question, not whichever email the agent happened to quote.
+const twoPolicies = ({ a, b, dateA = 'Mon, 21 Dec 2026 08:00:00 -0800', dateB = 'Tue, 22 Dec 2026 08:00:00 -0800', receipt = [] }) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clawback-conflict-'));
+  const mail = (f, from, subject, date, lines) => fs.writeFileSync(path.join(dir, f),
+    [`From: Lanternly Home <${from}@lanternly.example>`, 'To: you@example.com', `Subject: ${subject}`, ...(date ? [`Date: ${date}`] : []), '', ...lines, '', 'Lanternly Home', ''].join('\n'));
+  mail('01-order.eml', 'orders', 'Your Lanternly order LH-20411', 'Thu, 10 Dec 2026 09:14:00 -0800', ['Order number: LH-20411', '  Aurora Brass Floor Lamp     $189.00', ...receipt]);
+  mail('02-a.eml', 'hello', 'Our returns', dateA, [a]);
+  mail('03-b.eml', 'hello', 'About returns', dateB, [b]);
+  const lamp = { kind: 'return', merchant: 'Lanternly Home', order_id: 'LH-20411', item: 'Aurora Brass Floor Lamp', amount: 189, purchase_date: '2026-12-10' };
+  const add = (more, now = '2026-12-27') => cb.addItem({ ...fresh(), scan_dir: dir }, { ...lamp, ...more }, now).item;
+  return { dir, add, done: () => fs.rmSync(dir, { recursive: true }) };
+};
+const JAN10 = 'Holiday returns for December orders close on January 10, 2027.';
+const JAN31 = 'Holiday returns for December orders close on January 31, 2027.';
+const quote = { jan10: { deadline: '2027-01-10', evidence: JAN10 }, jan31: { deadline: '2027-01-31', evidence: JAN31 } };
+
+test('two policy emails that disagree, neither newer: refused whichever one is quoted, until the user picks', () => {
+  for (const dates of [
+    { dateA: 'Tue, 22 Dec 2026 08:00:00 -0800', dateB: 'Tue, 22 Dec 2026 08:00:00 -0800' },
+    { dateA: 'Tue, 22 Dec 2026 08:00:00 -0800', dateB: 'Tue, 22 Dec 2026 16:00:00 +0000' }, // the same moment
+    { dateA: null, dateB: 'Tue, 22 Dec 2026 08:00:00 -0800' }, // one has no date: can't tell which is newer
+    { dateA: null, dateB: null },
+  ]) {
+    const { add, done } = twoPolicies({ a: JAN10, b: JAN31, ...dates });
+    for (const pick of [{ ...quote.jan10, source: '02-a.eml' }, { ...quote.jan31, source: '03-b.eml' }])
+      assert.throws(() => add(pick), (e) => e.code === 'EVIDENCE_CONFLICT' && /January 10/.test(e.message) && /January 31/.test(e.message) && /ask the user/i.test(e.message), JSON.stringify(dates));
+    const ok = add({ ...quote.jan31, source: '03-b.eml', applies_said: 'support told me January 31' });
+    assert.equal(ok.deadline, '2027-01-31');
+    assert.match(ok.deadline_basis, /January 10, 2027.*you said: "support told me January 31"/);
+    done();
+  }
+});
+
+test('two policy emails, the newer one gives a later date: the earlier date holds until the user confirms', () => {
+  const dates = twoPolicies({ a: JAN10, b: JAN31 });
+  assert.throws(() => dates.add({ ...quote.jan10, source: '02-a.eml' }), (e) => e.code === 'EVIDENCE_STALE');
+  const held = dates.add({ ...quote.jan31, source: '03-b.eml' });
+  assert.equal(held.deadline, '2027-01-10');
+  assert.equal(held.held.later, '2027-01-31');
+  assert.equal(dates.add({ ...quote.jan31, source: '03-b.eml', applies_said: 'yes' }).deadline, '2027-01-31');
+  dates.done();
+  // Windows in days, and European dates, work the same way.
+  const days = twoPolicies({ a: 'Returns are accepted within 30 days of purchase.', b: 'Returns are accepted within 60 days of purchase.' });
+  const d = days.add({ return_days: 60, evidence: 'Returns are accepted within 60 days of purchase.', source: '03-b.eml' });
+  assert.equal(d.deadline, '2027-01-09');
+  assert.equal(d.held.later, '2027-02-08');
+  days.done();
+  const eu = twoPolicies({ a: 'Returns are open until 10.01.2027.', b: 'Returns are open until 31 January 2027.' });
+  assert.equal(eu.add({ deadline: '2027-01-31', evidence: 'Returns are open until 31 January 2027.', source: '03-b.eml' }).deadline, '2027-01-10');
+  eu.done();
+});
+
+test('two policy emails, the newer one gives an earlier date: it moves, and says so', () => {
+  const { add, done } = twoPolicies({ a: JAN31, b: JAN10 });
+  const it = add({ ...quote.jan10, source: '03-b.eml' });
+  assert.equal(it.deadline, '2027-01-10');
+  assert.equal(it.held, undefined);
+  assert.match(cb.line(it), /date moved from Jan 31 by a later email/);
+  done();
+});
+
+test('a held date that has already passed is a question, not a missed item', () => {
+  const { add, done } = twoPolicies({ a: JAN10, b: JAN31 });
+  assert.throws(() => add({ ...quote.jan31, source: '03-b.eml' }, '2027-01-12'), (e) => e.code === 'EVIDENCE_CONFLICT' && /already passed/.test(e.message));
+  assert.equal(add({ ...quote.jan31, source: '03-b.eml', applies_said: 'yes' }, '2027-01-12').deadline, '2027-01-31');
+  done();
+});
+
+test('policy emails that do not really conflict are left alone', () => {
+  // The same date in other words, sent at the same moment.
+  const same = twoPolicies({ a: JAN10, b: 'You can return December orders until Jan 10, 2027.', dateA: 'Tue, 22 Dec 2026 08:00:00 -0800' });
+  assert.equal(same.add({ ...quote.jan10, source: '02-a.eml' }).deadline, '2027-01-10');
+  same.done();
+  // Last season's announcement can't hold this year's order to a date before it was bought.
+  const old = twoPolicies({ a: 'Holiday returns close on January 10, 2026.', b: JAN31, dateA: 'Mon, 22 Dec 2025 08:00:00 -0800' });
+  const it = old.add({ ...quote.jan31, source: '03-b.eml' });
+  assert.equal(it.deadline, '2027-01-31');
+  assert.equal(it.held, undefined);
+  assert.equal(it.replaces, undefined);
+  old.done();
+  // The order's own receipt beats a store-wide email, older or sent at the same moment.
+  const own = twoPolicies({ a: JAN10, b: 'Hello.', dateA: 'Thu, 10 Dec 2026 09:14:00 -0800', receipt: ['Returns accepted until January 20, 2027.'] });
+  const r = own.add({ deadline: '2027-01-20', evidence: 'Returns accepted until January 20, 2027.', source: '01-order.eml' });
+  assert.equal(r.deadline, '2027-01-20');
+  assert.equal(r.held, undefined);
+  own.done();
+});
+
+test('a date without a year is never read as 2001', () => {
+  const { add, done } = twoPolicies({ a: 'Hello.', b: 'Holiday returns are now open until January 25.', receipt: ['Returns accepted until January 10.'] });
+  const held = add({ deadline: '2027-01-25', evidence: 'open until January 25', source: '03-b.eml' });
+  assert.equal(held.deadline, '2027-01-10'); // the next January 10 after the receipt was sent
+  assert.equal(held.held.later, '2027-01-25');
+  done();
+  assert.throws(() => cb.addItem(fresh(), { kind: 'rebate', merchant: 'X', item: 'y', amount: 5, deadline: 'Jan 31' }), (e) => e.code === 'BAD_DATE');
+});

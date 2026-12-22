@@ -1,7 +1,7 @@
 ---
 name: clawback
 description: Money-back deadline keeper. Use for any receipt, order, return, refund, free trial, subscription, rebate or price drop, or to sweep emails for them.
-version: 1.3.1
+version: 1.3.2
 homepage: https://github.com/ritamgit-alt/clawback
 metadata: { "openclaw": { "emoji": "🦞", "requires": { "bins": ["node"] } } }
 ---
@@ -69,9 +69,12 @@ bought…", "I started a free trial of…", "I sent back…", or "sweep my inbox
    If a later email from the same store changed those terms (a "we've updated our holiday returns"
    email, flagged `terms_change` in the scan), the receipt's words are stale: `EVIDENCE_STALE` names the
    newer email. Read it and quote that one, with it as `source`. A forwarded receipt counts as its original date.
+   If two emails from the store disagree and neither is newer, or the earlier date has already passed, the CLI
+   refuses to pick (`EVIDENCE_CONFLICT`): quote both to the user and ask which one applies to their order.
+   Once they answer, add it again with `applies_said` set to their reply, word for word.
    For a trial, pass `renews_on`, or `start_date` plus `trial_days`, and the renewal price as `amount`.
    For a price drop, pass `amount` (paid) and `current_price`.
-4. **Unknown policy (exit code 3: `POLICY_UNKNOWN`, `EVIDENCE_NEEDED`, `EVIDENCE_NOT_FOUND`, `EVIDENCE_STALE`).** This is a
+4. **Unknown policy (exit code 3: `POLICY_UNKNOWN`, `EVIDENCE_NEEDED`, `EVIDENCE_NOT_FOUND`, `EVIDENCE_STALE`, `EVIDENCE_CONFLICT`).** This is a
    normal outcome, not an error to work around. Don't guess, don't fill in a "typical" window, and don't
    set a policy the user hasn't given you: the item stays out until you have the real one. Finish the
    rest, list that item as UNKNOWN, and end your reply by asking ("What's Quillfeather's return window,
